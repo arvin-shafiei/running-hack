@@ -28,7 +28,12 @@ type Density = "board" | "grid";
 function byUrgency(a: Lobby, b: Lobby): number {
   const seatsA = a.maxMembers - a.members.length;
   const seatsB = b.maxMembers - b.members.length;
-  // Full-but-open heats first, then by biggest pot.
+  // A heat with no seats left can't be joined, so it must never head the board
+  // — a browser's first click should always land somewhere they can stake in.
+  const joinableA = seatsA > 0;
+  const joinableB = seatsB > 0;
+  if (joinableA !== joinableB) return joinableA ? -1 : 1;
+  // Then the closest to going off (fewest seats left), then by biggest pot.
   if (seatsA !== seatsB) return seatsA - seatsB;
   return (
     derivePotPence(b.members, b.stakePence) -

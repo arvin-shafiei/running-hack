@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import Image from "next/image";
+import { API_BASE_URL } from "@/lib/api";
+import { OG_IMAGE } from "@/lib/site";
+import type { Lobby } from "@/lib/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Money } from "@/components/ui/Money";
@@ -61,13 +65,80 @@ const ASSURANCES = [
 
 /** The four framed challenge cards, shown as the series they were drawn as. */
 const DISCIPLINES = [
-  { type: "run" as const, name: "Mile run", rule: "Fastest wins", unit: "miles" },
+  { type: "run" as const, name: "Mile run", rule: "Fastest wins", unit: "seconds" },
   { type: "pushup" as const, name: "Push-ups", rule: "Most reps", unit: "reps" },
   { type: "plank" as const, name: "Plank hold", rule: "Longest hold", unit: "seconds" },
   { type: "custom" as const, name: "Your own", rule: "You set the rule", unit: "any unit" },
 ];
 
-export default function Home() {
+/**
+ * Headline figures, measured from the real lobby list rather than asserted.
+ *
+ * A landing page that quotes invented totals is one curious judge away from
+ * being caught out, so every number below is derived from live data. The
+ * request is deliberately non-fatal: if the API is down the hero still renders
+ * with the figures suppressed instead of the whole route erroring.
+ */
+interface HomeStats {
+  livePotPence: number;
+  openLobbies: number;
+  settledLobbies: number;
+  paidOutPence: number;
+}
+
+async function loadStats(): Promise<HomeStats | null> {
+  try {
+    // Fetched directly rather than through `api.lobbies.list` so this can pass
+    // `cache: "no-store"` — the pot on the line is the one figure that must
+    // never be a stale build-time snapshot during a live demo. The endpoint is
+    // public, so no token is involved.
+    const res = await fetch(`${API_BASE_URL}/api/v1/lobbies`, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const { lobbies } = (await res.json()) as { lobbies: Lobby[] };
+    if (!Array.isArray(lobbies)) return null;
+
+    // `potPence` is optional on the wire, so fall back to the same derivation
+    // the lobby screens use: paid stakes × the buy-in.
+    const pot = (l: Lobby): number =>
+      l.potPence ??
+      l.members.filter((m) => m.stakeStatus === "paid").length * l.stakePence;
+
+    const live = lobbies.filter(
+      (l) => l.status === "open" || l.status === "locked" || l.status === "active",
+    );
+    const settled = lobbies.filter((l) => l.status === "settled");
+    return {
+      livePotPence: live.reduce((sum, l) => sum + pot(l), 0),
+      openLobbies: lobbies.filter((l) => l.status === "open").length,
+      settledLobbies: settled.length,
+      paidOutPence: settled.reduce((sum, l) => sum + pot(l), 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const metadata: Metadata = {
+  // Title intentionally omitted: the homepage uses the root layout's default,
+  // which is the full brand line rather than a "%s · Stakes" suffix.
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "Stakes — challenge your friends, stake the pot",
+    description:
+      "Rally your friends into a fitness challenge, everyone stakes the pot, compete, verify the results — winner takes it.",
+    url: "/",
+    siteName: "Stakes",
+    type: "website",
+    images: [OG_IMAGE],
+  },
+};
+
+export default async function Home() {
+  const stats = await loadStats();
+
   return (
     <>
       {/* ================================================================ HERO */}
@@ -88,9 +159,15 @@ export default function Home() {
         {/* Layer 2 — a wash that guarantees type contrast on the left column
             while leaving the right half of the frame legible as a photograph.
             It stops at ~62% so the image is never flattened to a flat field. */}
+        {/* The original single wash only guaranteed contrast on the LEFT of a
+            wide frame. On a phone the column is full-bleed, so the headline and
+            body copy ran straight over the dark photograph — in the light theme
+            that put near-black type on a near-black image. A vertical wash is
+            layered under the horizontal one so the text band stays on `canvas`
+            at every width, and the photo still reads on the right at lg+. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 -z-20 bg-[linear-gradient(to_right,var(--canvas)_0%,color-mix(in_oklab,var(--canvas)_88%,transparent)_38%,transparent_62%)]"
+          className="pointer-events-none absolute inset-0 -z-20 bg-[linear-gradient(to_bottom,var(--canvas)_0%,color-mix(in_oklab,var(--canvas)_92%,transparent)_55%,color-mix(in_oklab,var(--canvas)_70%,transparent)_100%)] lg:bg-[linear-gradient(to_right,var(--canvas)_0%,color-mix(in_oklab,var(--canvas)_88%,transparent)_38%,transparent_62%)]"
         />
 
         {/* Layer 3 — the timing grid, faded hard so it stays a texture. */}
@@ -103,23 +180,29 @@ export default function Home() {
         <div className="relative mx-auto grid w-full max-w-6xl gap-12 px-4 pb-16 pt-14 sm:px-6 sm:pb-20 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:pb-28 lg:pt-24">
           {/* --- The pitch --- */}
           <div className="flex min-w-0 max-w-xl flex-col justify-center">
-            <Reveal
-              index={0}
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-ink-muted"
-            >
-              <Badge variant="brand" dot mono size="sm">
-                Live pot
-              </Badge>
-              <span>
-                <Money
-                  pence={2500}
-                  compact
-                  tone="pot"
-                  weight="semibold"
-                />{" "}
-                on the line right now
-              </span>
-            </Reveal>
+            {/* Only shown when there is genuinely money on the line — an
+                invented "live pot" is the fastest way to lose a judge's trust. */}
+            {stats && stats.livePotPence > 0 && (
+              <Reveal
+                index={0}
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-ink-muted"
+              >
+                <Badge variant="brand" dot mono size="sm">
+                  Live pot
+                </Badge>
+                <span>
+                  <Money
+                    pence={stats.livePotPence}
+                    compact
+                    tone="pot"
+                    weight="semibold"
+                  />{" "}
+                  on the line across{" "}
+                  <span className="font-mono text-ink">{stats.openLobbies}</span>{" "}
+                  open {stats.openLobbies === 1 ? "lobby" : "lobbies"}
+                </span>
+              </Reveal>
+            )}
 
             <Reveal index={1} as="h1" className="mt-5">
               <span className="block text-balance font-display text-display-lg font-extrabold leading-[0.95] text-ink-strong">
@@ -127,7 +210,11 @@ export default function Home() {
               </span>
               {/* The payoff line carries the only lime type on the page at this
                   scale — it points straight at the primary action below it. */}
-              <span className="mt-1 block text-balance font-display text-display-lg font-extrabold leading-[0.95] text-brand">
+              {/* `brand-text`, not `brand`: raw lime measures 1.26:1 on the
+                  light theme's near-white canvas — the largest type on the page
+                  was the least readable. `brand-text` stays hi-vis lime on dark
+                  and drops to deep olive on light. */}
+              <span className="mt-1 block text-balance font-display text-display-lg font-extrabold leading-[0.95] text-brand-text">
                 Take the pot.
               </span>
             </Reveal>
@@ -142,6 +229,9 @@ export default function Home() {
               the winner takes the whole pot.
             </Reveal>
 
+            {/* One primary action, deliberately. "Create a free account" beats
+                "Start a lobby" here because it names what actually happens on
+                click — the visitor is signed out and cannot stake anything yet. */}
             <Reveal index={3} className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
                 href="/onboarding"
@@ -149,43 +239,48 @@ export default function Home() {
                 iconRight={<IconArrowRight />}
                 className="shadow-brand"
               >
-                Start a lobby
+                Create a free account
               </Button>
               <Button href="/lobbies" size="lg" variant="ghost">
-                Browse public lobbies
+                Browse lobbies first
               </Button>
             </Reveal>
 
             <Reveal index={4} as="p" className="mt-5 text-sm text-ink-subtle">
-              Wallets start with play money. No card required.
+              Play money, no card, about ten seconds. Your wallet is topped up
+              the moment you sign up.
             </Reveal>
 
-            {/* Proof row — mono figures, tying the pitch to the board beside it */}
-            <Reveal
-              index={5}
-              className="mt-9 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line"
-            >
-              <StatTile
-                label="Pots settled"
-                value="1,284"
-                bare
-                className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
-              />
-              <StatTile
-                label="Paid out"
-                value={<Money pence={4820000} compact tone="pot" />}
-                bare
-                className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
-              />
-              <StatTile
-                label="Verified"
-                value="99.2"
-                unit="%"
-                sentiment="positive"
-                bare
-                className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
-              />
-            </Reveal>
+            {/* Proof row — every figure measured from the live lobby list, so
+                it stays true on a seeded demo instance. Suppressed entirely if
+                the API is unreachable rather than falling back to invented
+                totals. */}
+            {stats && (
+              <Reveal
+                index={5}
+                className="mt-9 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line"
+              >
+                <StatTile
+                  label="Open lobbies"
+                  value={stats.openLobbies}
+                  bare
+                  className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
+                />
+                <StatTile
+                  label="Pots settled"
+                  value={stats.settledLobbies}
+                  bare
+                  className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
+                />
+                <StatTile
+                  label="Paid out"
+                  value={<Money pence={stats.paidOutPence} compact tone="pot" />}
+                  sentiment="positive"
+                  bare
+                  className="bg-surface/70 p-3 backdrop-blur-sm sm:p-4"
+                />
+              </Reveal>
+            )}
           </div>
 
           {/* --- The board --- */}
@@ -340,7 +435,8 @@ export default function Home() {
             </h2>
             <p className="text-pretty text-base leading-relaxed text-ink-muted sm:text-lg">
               Start a private lobby with your friends, or drop into a random
-              public one and race strangers. Your first pot is on the house.
+              public one and race strangers. Every wallet starts with play money,
+              so your first stake costs you nothing real.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button

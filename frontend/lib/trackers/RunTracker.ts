@@ -24,6 +24,7 @@ import type {
 } from "./index";
 import {
   SIMULATED_RUN_TRACK,
+  advanceAlongTrack,
   haversineMeters,
   metersTo,
   pace,
@@ -41,6 +42,28 @@ const MIN_FIXES_FOR_PACE = 4;
 /** No fix for this long (ms) means the signal has dropped out. */
 const SIGNAL_TIMEOUT_MS = 12_000;
 
+/** How often the simulated run emits a fix (ms) — mimics a ~1 Hz GPS stream. */
+const SIM_TICK_MS = 1000;
+/**
+ * Pace the simulated runner holds, in minutes per mile. 8:00/mi is a credible
+ * club-runner effort: fast enough that the demo covers ground while someone is
+ * watching, slow enough that nobody squints at the number.
+ */
+const SIM_PACE_MIN_PER_MILE = 8;
+/** Derived: the simulated runner's ground speed at 1x, in m/s. */
+const SIM_BASE_MPS = 1609.344 / (SIM_PACE_MIN_PER_MILE * 60);
+/** Derived: metres covered per simulated tick at 1x. */
+const SIM_METERS_PER_TICK = SIM_BASE_MPS * (SIM_TICK_MS / 1000);
+/**
+ * Hard ceiling on the speed multiplier.
+ *
+ * Above this the per-tick stride implies a ground speed past `MAX_SPEED_MPS`
+ * and `ingest` discards every fix as a teleport — which is precisely the bug
+ * that used to pin the simulated run at 0.00 miles. Derived from the guard (with
+ * a safety margin for jitter) so the two can never drift apart.
+ */
+const SIM_MAX_SPEED_MULTIPLIER = Math.floor((MAX_SPEED_MPS * 0.9) / SIM_BASE_MPS);
+
 /** How much the current GPS signal can be trusted. */
 export type GeoQuality =
   | "acquiring"
@@ -48,7 +71,9 @@ export type GeoQuality =
   | "weak"
   | "lost"
   | "denied"
-  | "unavailable";
+  | "unavailable"
+  /** Replayed track, not a real fix. Always surfaced as such in the UI. */
+  | "simulated";
 
 /** Live GPS detail published alongside the standard partial. */
 export interface GeoLiveDetail {
@@ -64,6 +89,14 @@ export interface GeoLiveDetail {
    * null as "—", never as a number.
    */
   paceMinPerUnit: number | null;
+  /**
+   * True when these numbers come from the built-in replay rather than a real
+   * satellite fix. The UI MUST surface this — a simulated distance must never
+   * be mistakable for a recorded one.
+   */
+  simulated: boolean;
+  /** Replay speed multiplier in simulate mode (1 = real time); 0 when live. */
+  simulateSpeed: number;
 }
 
 export class RunTracker implements Tracker {
@@ -73,6 +106,7 @@ export class RunTracker implements Tracker {
   private readonly unit: string;
   private readonly distanceUnit: "miles" | "km";
   private readonly simulate: boolean;
+  private readonly simulateSpeed: number;
   private readonly track: GeoPoint[];
   private readonly onStatus?: TrackerConfig["onStatus"];
   private readonly onError?: TrackerConfig["onError"];
@@ -90,7 +124,11 @@ export class RunTracker implements Tracker {
   private last: GeoPoint | null = null;
   private watchId: number | null = null;
   private simTimer: ReturnType<typeof setInterval> | null = null;
-  private simIndex = 0;
+  /** Position along the simulated polyline: which segment, and how far into it. */
+  private simSegIndex = 0;
+  private simSegOffsetM = 0;
+  /** Wall-clock the simulated runner last emitted a fix. */
+  private simLastAt = 0;
   private fatal: GeoQuality | null = null;
   private subscribers = new Set<(p: TrackerPartial) => void>();
 
@@ -98,6 +136,10 @@ export class RunTracker implements Tracker {
     this.unit = config.unit || "miles";
     this.distanceUnit = config.distanceUnit ?? "miles";
     this.simulate = Boolean(config.simulate);
+    this.simulateSpeed = Math.min(
+      SIM_MAX_SPEED_MULTIPLIER,
+      Math.max(1, config.simulateSpeed ?? 1),
+    );
     this.track = config.simulateTrack ?? SIMULATED_RUN_TRACK;
     this.onStatus = config.onStatus;
     this.onError = config.onError;
@@ -115,13 +157,22 @@ export class RunTracker implements Tracker {
     this.lastAccuracy = null;
     this.lastFixAt = null;
     this.last = null;
-    this.simIndex = 0;
+    this.simSegIndex = 0;
+    this.simSegOffsetM = 0;
+    this.simLastAt = 0;
     this.fatal = null;
     this.emit();
 
     if (this.simulate) {
       this.onStatus?.("running");
-      this.simTimer = setInterval(() => this.tickSimulated(), 900);
+      // Seed the starting point so the first real tick measures a stride from
+      // the start line rather than from nothing.
+      const start = this.track[0];
+      if (start) {
+        this.simLastAt = Date.now();
+        this.ingest({ lat: start.lat, lng: start.lng, accuracy: 5, t: this.simLastAt });
+      }
+      this.simTimer = setInterval(() => this.tickSimulated(), SIM_TICK_MS);
       return;
     }
 
@@ -166,19 +217,42 @@ export class RunTracker implements Tracker {
     );
   }
 
+  /**
+   * Emit one simulated fix. Advances along the route by however far a runner at
+   * `SIM_PACE_MIN_PER_MILE` would have travelled in the real elapsed time — not
+   * by one waypoint per tick. The waypoints sit ~29 m apart, so stepping one per
+   * tick would imply ~70 mph and every segment would be (rightly) thrown out by
+   * the `MAX_SPEED_MPS` teleport guard, leaving the distance pinned at zero.
+   *
+   * Using measured elapsed time rather than a fixed step also keeps distance and
+   * pace consistent when a background tab throttles the interval.
+   */
   private tickSimulated(): void {
-    if (this.simIndex >= this.track.length) {
-      // loop the track so a run can be arbitrarily long
-      this.simIndex = 0;
-      this.last = this.track[this.track.length - 1] ?? null;
-    }
-    const p = this.track[this.simIndex++];
-    // small jitter so it behaves like a real (imperfect) fix
+    const now = Date.now();
+    const dtMs = this.simLastAt > 0 ? now - this.simLastAt : SIM_TICK_MS;
+    this.simLastAt = now;
+    // Cap the catch-up so returning to a long-backgrounded tab doesn't teleport.
+    const advanceM =
+      SIM_METERS_PER_TICK *
+      this.simulateSpeed *
+      Math.min(5, Math.max(0, dtMs) / SIM_TICK_MS);
+
+    const next = advanceAlongTrack(
+      this.track,
+      this.simSegIndex,
+      this.simSegOffsetM,
+      advanceM,
+    );
+    this.simSegIndex = next.segIndex;
+    this.simSegOffsetM = next.segOffsetM;
+
+    // Jitter within ~1 m so it behaves like a real (imperfect) fix without
+    // pushing the apparent speed past the teleport guard.
     this.ingest({
-      lat: p.lat + (Math.random() - 0.5) * 1e-5,
-      lng: p.lng + (Math.random() - 0.5) * 1e-5,
+      lat: next.point.lat + (Math.random() - 0.5) * 6e-6,
+      lng: next.point.lng + (Math.random() - 0.5) * 6e-6,
       accuracy: 6 + Math.random() * 4,
-      t: Date.now(),
+      t: now,
     });
   }
 
@@ -219,6 +293,12 @@ export class RunTracker implements Tracker {
   /** Current signal grade — drives the UI's honesty about pace. */
   private get quality(): GeoQuality {
     if (this.fatal) return this.fatal;
+    // A replay has no satellite to acquire or lose. Reporting "good signal"
+    // here would dress the simulation up as a real lock, so it gets its own
+    // grade and the UI labels it as a simulation.
+    if (this.simulate) {
+      return this.sampleCount < MIN_FIXES_FOR_PACE ? "acquiring" : "simulated";
+    }
     if (this.sampleCount === 0) return "acquiring";
     if (this.lastFixAt != null && Date.now() - this.lastFixAt > SIGNAL_TIMEOUT_MS) {
       return "lost";
@@ -311,6 +391,8 @@ export class RunTracker implements Tracker {
       fixCount: this.sampleCount,
       rejectedCount: this.rejectedCount,
       paceMinPerUnit: this.currentPace(),
+      simulated: this.simulate,
+      simulateSpeed: this.simulate ? this.simulateSpeed : 0,
     });
   }
 }

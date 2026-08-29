@@ -33,7 +33,11 @@ import GetReadyCountdown from "./GetReadyCountdown";
 import { useReducedMotion } from "./useReducedMotion";
 import type { LivePartial, TrackerFinal } from "./types";
 
-type Source = "webcam" | "upload";
+/** `sample` is a bundled ground-truth clip; it plays exactly like an upload. */
+type Source = "webcam" | "upload" | "sample";
+
+/** Sources that are a `<video src>` file rather than a live camera stream. */
+const isClip = (s: Source | null): boolean => s === "upload" || s === "sample";
 
 /**
  * Named failure modes. Each one maps to a specific message and a specific
@@ -136,6 +140,11 @@ export interface PoseStudioProps {
   onPartial: (p: LivePartial) => void;
   onFinal: (r: TrackerFinal) => void;
   onRunningChange?: (running: boolean) => void;
+  /**
+   * Optional bundled clip with a known count, offered as a one-click source so
+   * accuracy can be demonstrated without performing the exercise live.
+   */
+  sample?: { src: string; truth: string };
 }
 
 export default function PoseStudio({
@@ -144,6 +153,7 @@ export default function PoseStudio({
   onPartial,
   onFinal,
   onRunningChange,
+  sample,
 }: PoseStudioProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -162,6 +172,12 @@ export default function PoseStudio({
   const [quality, setQuality] = useState<PoseQuality>("ok");
   const [repFlash, setRepFlash] = useState(0);
   const [lastRep, setLastRep] = useState(0);
+  /** Live rep-cycle progress 0..1, for the depth meter on the stage. */
+  const [depth, setDepth] = useState(0);
+  const [atBottom, setAtBottom] = useState(false);
+  const [phase, setPhase] = useState("waiting");
+  /** Set when a finished run counted nothing, so we can explain why. */
+  const [zeroNotice, setZeroNotice] = useState(false);
   const reducedMotion = useReducedMotion();
 
   // The tracker subscription is created once per run and must not be torn down
@@ -236,6 +252,31 @@ export default function PoseStudio({
     }
   }, []);
 
+  /**
+   * Load a bundled, openly-licensed clip straight into the stage.
+   *
+   * This is the on-stage accuracy proof: it drives the same pipeline as a user
+   * upload (no `srcObject`, a plain `src` the render loop reads frames from),
+   * but needs no file picker and no push-ups in front of an audience. The clip
+   * has a known ground-truth count, so the number the model produces can be
+   * checked against it live.
+   */
+  const loadSample = useCallback(
+    (src: string) => {
+      setFault(null);
+      const v = videoRef.current;
+      if (!v) return;
+      stopStream();
+      v.srcObject = null;
+      v.src = src;
+      v.muted = true;
+      v.loop = false;
+      setSource("sample");
+      setHasFrames(true);
+    },
+    [stopStream],
+  );
+
   const onPickFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setFault(null);
     const file = e.target.files?.[0];
@@ -268,6 +309,10 @@ export default function PoseStudio({
     setRun(false);
     setCounting(false);
     setStatus("stopped");
+    // A zero is a legitimate result, but it is far more often a framing problem
+    // than a genuine set of nothing. Say so, and let them retake — without
+    // blocking submission, which would make an honest zero unrecordable.
+    setZeroNotice(result.value === 0);
     onFinal({ value: result.value, unit: result.unit, evidence });
   }, [onFinal, setRun]);
 
@@ -279,6 +324,10 @@ export default function PoseStudio({
     setFault(null);
     setQuality("ok");
     setLastRep(0);
+    setDepth(0);
+    setAtBottom(false);
+    setPhase("waiting");
+    setZeroNotice(false);
 
     const tracker = createTracker("browser_model", {
       unit,
@@ -308,6 +357,9 @@ export default function PoseStudio({
       // the authoritative rep count / elapsed time.
       onPoseDetail: (d) => {
         setQuality(d.quality);
+        setDepth(d.depth);
+        setAtBottom(d.atBottom);
+        setPhase(d.phase);
         detailRef.current = {
           depth: d.depth,
           atBottom: d.atBottom,
@@ -340,7 +392,7 @@ export default function PoseStudio({
     if (!tracker || !v) return;
     setCounting(true);
 
-    if (source === "upload") {
+    if (isClip(source)) {
       try {
         v.currentTime = 0;
       } catch {
@@ -419,6 +471,16 @@ export default function PoseStudio({
           >
             Upload a clip
           </Button>
+          {sample && (
+            <Button
+              variant={source === "sample" ? "primary" : "outline"}
+              size="sm"
+              onClick={() => loadSample(sample.src)}
+              title={`Known ground truth: ${sample.truth} — compare against the live count`}
+            >
+              Use sample clip
+            </Button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -428,13 +490,22 @@ export default function PoseStudio({
           />
           {source && (
             <Badge variant="info" size="sm" mono>
-              {source === "webcam" ? "live camera" : "uploaded clip"}
+              {source === "webcam"
+                ? "live camera"
+                : source === "sample"
+                  ? `sample · true ${sample?.truth ?? ""}`
+                  : "uploaded clip"}
             </Badge>
           )}
         </div>
       )}
 
       {/* Video + skeleton overlay stage */}
+      {/* The stage is height-capped to the viewport so a PORTRAIT phone camera
+          (a 3:4 feed is ~427px tall at 360px wide) can't push the Stop control
+          below the fold mid-set. `object-contain` keeps the whole subject in
+          frame — cropping with object-cover would cut off the very limbs the
+          pose model needs to see. */}
       <div
         className="relative w-full overflow-hidden rounded-lg border border-line bg-black"
         style={{ display: hasFrames ? "block" : "none" }}
@@ -449,7 +520,7 @@ export default function PoseStudio({
               ? "Live camera view of you performing the exercise"
               : "Uploaded video clip of the exercise"
           }
-          className="block h-auto w-full"
+          className="mx-auto block h-auto max-h-[60svh] w-full object-contain"
           // Selfie view reads as a mirror; an uploaded clip must not be flipped.
           style={source === "webcam" ? { transform: "scaleX(-1)" } : undefined}
         />
@@ -494,6 +565,37 @@ export default function PoseStudio({
           </span>
         )}
 
+        {/* Live depth meter — the athlete's cue for how far into the rep they
+            are right now. Push-ups measure elbow bend; star jumps measure how
+            open the star is, so the label changes with the exercise. Decorative:
+            the count and coaching text already carry this for AT. */}
+        {counting && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute right-3 top-3 flex w-28 flex-col gap-1 rounded-md bg-black/60 px-2.5 py-2 backdrop-blur-sm"
+          >
+            <div className="flex items-baseline justify-between">
+              <span className="text-[0.625rem] uppercase tracking-wider text-white/70">
+                {exercise === "pushup" ? "depth" : "open"}
+              </span>
+              <span className="font-mono text-xs font-bold tabular-nums text-white">
+                {Math.round(depth * 100)}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/20">
+              <div
+                className={
+                  "h-full rounded-full " +
+                  (atBottom ? "bg-brand" : "bg-white/70") +
+                  (reducedMotion ? "" : " transition-[width] duration-100 ease-out")
+                }
+                style={{ width: `${Math.round(depth * 100)}%` }}
+              />
+            </div>
+            <span className="truncate text-[0.625rem] text-white/70">{phase}</span>
+          </div>
+        )}
+
         {/* Rep flash ring */}
         {repFlash > 0 && !reducedMotion && (
           <div
@@ -510,6 +612,16 @@ export default function PoseStudio({
             className="absolute inset-x-3 bottom-3 rounded-md bg-black/75 px-3 py-2 text-center text-sm text-white backdrop-blur-sm"
           >
             {qualityMsg}
+          </div>
+        )}
+
+        {/* Framing guidance stays on the stage while the athlete is setting up.
+            The card below only shows before a source is picked, which is exactly
+            when it is least useful — you frame yourself once you can see the
+            preview. Pinned light-on-dark: this sits over the video. */}
+        {hasFrames && !counting && !running && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-md bg-black/75 px-3 py-2 backdrop-blur-sm">
+            <p className="text-center text-sm text-white">{how.tip}</p>
           </div>
         )}
 
@@ -541,6 +653,31 @@ export default function PoseStudio({
           <div>
             <p className="text-sm font-medium text-ink-strong">{how.title}</p>
             <p className="mt-0.5 text-sm text-ink-muted">{how.tip}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Counted nothing — almost always framing, so coach rather than shrug. */}
+      {zeroNotice && !fault && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-lg border border-line bg-surface-2 px-4 py-3"
+        >
+          <div>
+            <p className="text-sm font-semibold text-ink-strong">
+              No {exercise === "pushup" ? "push-ups" : "star jumps"} counted
+            </p>
+            <p className="mt-0.5 text-sm text-ink-muted">{how.tip}</p>
+            <p className="mt-1 text-sm text-ink-subtle">
+              {exercise === "pushup"
+                ? "Reps only count when your elbows bend past about 95° and straighten again, with your torso roughly horizontal."
+                : "Reps only count when your wrists go above your shoulders and your feet go wide, then return."}
+            </p>
+          </div>
+          <div>
+            <Button size="sm" variant="outline" onClick={beginRun}>
+              Try again
+            </Button>
           </div>
         </div>
       )}

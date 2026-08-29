@@ -473,6 +473,10 @@ export function BettingBoard({
                         onClick={() =>
                           setOpenSlipFor(slipOpen ? null : row.userId)
                         }
+                        /* size="sm" is 36px tall — under the 44px touch
+                           minimum for the primary betting action on a phone.
+                           Restored to the sm height from 640px up. */
+                        className="h-11 min-w-[3.25rem] px-4 sm:h-9 sm:px-3"
                       >
                         {slipOpen ? "Close" : "Back"}
                       </Button>

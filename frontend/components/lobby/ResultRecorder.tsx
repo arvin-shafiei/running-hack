@@ -25,16 +25,49 @@ export interface RecordedResult {
   value: number;
   unit: string;
   evidence?: Evidence;
+  elapsedMs?: number;
+}
+
+/**
+ * Reconcile what the sensor measured with what the challenge is scored on.
+ *
+ * The backend stamps the challenge's unit onto whatever number it receives, so
+ * posting a distance into a `seconds` challenge mislabels it AND ranks it
+ * backwards under "fastest wins". When the challenge grades in seconds and the
+ * tracker timed the attempt, submit the elapsed time instead.
+ */
+export function toScoringValue(
+  recorded: RecordedResult,
+  scoringUnit?: string,
+): RecordedResult {
+  const wantsSeconds = scoringUnit === "seconds";
+  const measuredSeconds = recorded.unit === "seconds";
+  if (!wantsSeconds || measuredSeconds) return recorded;
+  if (recorded.elapsedMs == null || recorded.elapsedMs <= 0) return recorded;
+  return {
+    ...recorded,
+    value: Math.round(recorded.elapsedMs / 1000),
+    unit: "seconds",
+  };
 }
 
 export function ResultRecorder({
   lobbyId,
   mode,
+  scoringUnit,
   existingResult,
   onSubmitted,
 }: {
   lobbyId: string;
   mode: TrackerMode;
+  /**
+   * The unit the CHALLENGE is graded in. The backend stamps this onto whatever
+   * number we post, so a value measured in a different unit is silently
+   * mislabelled — a GPS run reports miles, but "1-Mile Time Trial" scores
+   * `seconds` with `higherWins:false`, which both displayed "1.02 seconds" for
+   * a full mile and ranked the shortest run first.
+   */
+  scoringUnit?: string;
   existingResult?: Result | null;
   /** Fires with the refreshed lobby + what was recorded (for follow-up verify). */
   onSubmitted: (lobby: Lobby, recorded: RecordedResult) => void;
@@ -46,15 +79,20 @@ export function ResultRecorder({
     setError(null);
     setSubmitting(true);
     try {
+      // Post the number in the unit the challenge is GRADED in, not the unit the
+      // sensor happened to produce. Only a time-scored run needs converting: the
+      // GPS studio measures distance, but the clock is what wins.
+      const scored = toScoringValue(recorded, scoringUnit);
+
       // Build the payload as a variable so the optional `evidence` doesn't trip
       // the excess-property check against `SubmitResultInput` ({ value }).
       const payload: SubmitResultInput & { evidence?: Evidence } = {
-        value: recorded.value,
+        value: scored.value,
       };
       if (recorded.evidence) payload.evidence = recorded.evidence;
 
       const lobby = await api.lobbies.submitResult(lobbyId, payload);
-      onSubmitted(lobby, recorded);
+      onSubmitted(lobby, scored);
     } catch (err) {
       setError(
         err instanceof ApiError

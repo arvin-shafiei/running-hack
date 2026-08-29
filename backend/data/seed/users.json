@@ -4,26 +4,39 @@
     "email": "alex@stakes.dev",
     "displayName": "Alex Rivera",
     "avatarUrl": "",
-    "roles": ["user"],
+    "roles": [
+      "user"
+    ],
     "walletPence": 9500,
-    "createdAt": "2026-08-20T09:00:00Z"
+    "createdAt": "2026-08-20T09:00:00Z",
+    "passwordSalt": "a818cffb82e6ede3835851043c6752c0",
+    "passwordHash": "6421e42506496e3609baabec9834c1541f0beade9804f4a48f119f5c48c0dbde"
   },
   {
     "id": "22222222-2222-4222-8222-222222222222",
     "email": "sam@stakes.dev",
     "displayName": "Sam Chen",
     "avatarUrl": "",
-    "roles": ["user"],
+    "roles": [
+      "user"
+    ],
     "walletPence": 14500,
-    "createdAt": "2026-08-20T09:05:00Z"
+    "createdAt": "2026-08-20T09:05:00Z",
+    "passwordSalt": "516ed496aa62949bead207e001ff6dd1",
+    "passwordHash": "6692e9244f02af373ab41490f48d099e715e575b30601ca50d6feacee1c5860b"
   },
   {
     "id": "33333333-3333-4333-8333-333333333333",
     "email": "jordan@stakes.dev",
     "displayName": "Jordan Blake",
     "avatarUrl": "",
-    "roles": ["user", "admin"],
+    "roles": [
+      "user",
+      "admin"
+    ],
     "walletPence": 18000,
-    "createdAt": "2026-08-20T09:10:00Z"
+    "createdAt": "2026-08-20T09:10:00Z",
+    "passwordSalt": "2a6a3c671796f542924adeee08654ef1",
+    "passwordHash": "583142de3a240ed97780cd575fed20c93fad13e8e2921cd11c05644740a5197e"
   }
 ]

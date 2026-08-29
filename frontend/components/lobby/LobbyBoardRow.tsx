@@ -125,7 +125,7 @@ export function LobbyBoardRow({
                 {joined}/{lobby.maxMembers}
               </span>
             </span>
-            {seatsLeft > 0 && (
+            {seatsLeft > 0 ? (
               <span
                 className={cn(
                   "font-mono text-xs tabular-nums",
@@ -133,6 +133,12 @@ export function LobbyBoardRow({
                 )}
               >
                 {seatsLeft} seat{seatsLeft === 1 ? "" : "s"} left
+              </span>
+            ) : (
+              /* An "open" lobby with every seat taken can't be joined. Saying so
+                 here stops a browser clicking through to a blocked join. */
+              <span className="text-xs font-medium text-ink-subtle">
+                Full · watch only
               </span>
             )}
             {lobby.startsAt && (

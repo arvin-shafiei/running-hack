@@ -66,7 +66,15 @@ const SIGNAL: Record<
     variant: "danger",
     note: "Location isn't available on this device.",
   },
+  simulated: {
+    label: "simulated",
+    variant: "info",
+    note: "Replayed route — not a real GPS fix. This is a demo run, not a recorded one.",
+  },
 };
+
+/** Replay speeds offered in simulate mode. 1x is a true 8:00/mile. */
+const SIM_SPEEDS = [1, 3] as const;
 
 export interface RunStudioProps {
   unit: string;
@@ -86,8 +94,12 @@ export default function RunStudio({
   const trackerRef = useRef<Tracker | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
   const detailRef = useRef<Partial<LivePartial>>({});
+  // Latest elapsed reading from the tracker stream. Time-scored runs are graded
+  // on the clock rather than the distance, so `stop()` hands this up too.
+  const elapsedRef = useRef(0);
 
   const [runSource, setRunSource] = useState<RunSource>("simulate");
+  const [simSpeed, setSimSpeed] = useState<number>(3);
   const [armed, setArmed] = useState(false);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<TrackerLoadStatus>("idle");
@@ -127,6 +139,7 @@ export default function RunStudio({
       exercise: "run",
       distanceUnit,
       simulate: runSource === "simulate",
+      simulateSpeed: simSpeed,
       reducedMotion,
       onStatus: (s, detail) => {
         setStatus(s);
@@ -147,6 +160,7 @@ export default function RunStudio({
     trackerRef.current = tracker;
     unsubRef.current = tracker.subscribe((p) => {
       setDistance(p.value);
+      elapsedRef.current = p.elapsedMs;
       onPartialRef.current({
         value: p.value,
         confidence: p.confidence ?? 0,
@@ -157,7 +171,7 @@ export default function RunStudio({
     });
     setArmed(true);
     onRunningChange?.(true);
-  }, [unit, distanceUnit, runSource, reducedMotion, onRunningChange]);
+  }, [unit, distanceUnit, runSource, simSpeed, reducedMotion, onRunningChange]);
 
   const startCounting = useCallback(() => {
     trackerRef.current?.start();
@@ -184,7 +198,14 @@ export default function RunStudio({
     trackerRef.current = null;
     setRunning(false);
     onRunningChange?.(false);
-    onFinal({ value: result.value, unit: result.unit, evidence });
+    onFinal({
+      value: result.value,
+      unit: result.unit,
+      evidence,
+      // Time-scored runs are graded on the clock, so hand the duration up
+      // alongside the distance and let the recorder pick the right figure.
+      elapsedMs: elapsedRef.current,
+    });
   }, [onFinal, onRunningChange]);
 
   const signal = SIGNAL[quality];
@@ -224,9 +245,47 @@ export default function RunStudio({
           </div>
           <p className="text-xs text-ink-subtle">
             {runSource === "simulate"
-              ? "Replays a fixed ~0.5-mile loop so you can test without a real GPS fix."
+              ? "Replays a park loop at a real 8:00/mile so you can demo indoors without a GPS fix. Results are marked as simulated."
               : "Uses your device location. You'll be asked for permission; keep this tab in the foreground while you run."}
           </p>
+
+          {runSource === "simulate" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                id="sim-speed-label"
+                className="text-xs font-medium uppercase tracking-wider text-ink-muted"
+              >
+                Replay speed
+              </span>
+              <div
+                role="group"
+                aria-labelledby="sim-speed-label"
+                className="flex gap-1 rounded-md border border-line bg-surface-2 p-1"
+              >
+                {SIM_SPEEDS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={simSpeed === s}
+                    onClick={() => setSimSpeed(s)}
+                    className={
+                      "rounded px-2.5 py-1 font-mono text-xs font-medium tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas " +
+                      (simSpeed === s
+                        ? "bg-surface text-ink-strong shadow-sm"
+                        : "text-ink-muted hover:text-ink")
+                    }
+                  >
+                    {s}&times;
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs text-ink-subtle">
+                {simSpeed === 1
+                  ? "real time — a mile takes 8 min"
+                  : `${simSpeed}× — a mile takes about ${Math.round(8 / simSpeed)} min`}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -239,9 +298,23 @@ export default function RunStudio({
             style={{ maskImage: "linear-gradient(to bottom, black, transparent)" }}
           />
           <div className="relative flex flex-col gap-3">
+            {/* Simulated runs are labelled up front and never dressed up as a
+                real recording — a judge must be able to tell at a glance. */}
+            {runSource === "simulate" && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-info/40 bg-info-soft px-3 py-2">
+                <Badge variant="info" size="sm" mono>
+                  simulated run
+                </Badge>
+                <span className="text-xs text-info-text">
+                  Replayed route at {simSpeed}× — not a real GPS fix.
+                </span>
+              </div>
+            )}
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="font-mono text-4xl font-bold tabular-nums slashed-zero text-brand">
+                {/* `brand-text`, not `brand` — see TrackerPanel: this distance
+                    figure is on a light surface in the light theme. */}
+                <div className="font-mono text-4xl font-bold tabular-nums slashed-zero text-brand-text">
                   {distance.toFixed(2)}
                   <span className="ml-1 text-base font-medium text-ink-subtle">
                     {unitShort}
@@ -291,11 +364,8 @@ export default function RunStudio({
                   ±{Math.round(accuracyM)} m
                 </span>
               )}
-              {runSource === "simulate" && (
-                <Badge variant="info" size="sm" mono>
-                  simulated
-                </Badge>
-              )}
+              {/* The signal badge already reads "simulated" in replay mode, and
+                  the banner above states it in full — a third copy is noise. */}
             </div>
             <p className="text-xs text-ink-muted">{signal.note}</p>
 

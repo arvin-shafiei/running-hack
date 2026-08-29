@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { AppShell } from "@/components/AppShell";
 import { Footer } from "@/components/Footer";
+import { OG_IMAGE, SITE_URL } from "@/lib/site";
 
 const display = Archivo({
   subsets: ["latin"],
@@ -23,11 +24,10 @@ const mono = JetBrains_Mono({
 
 // Absolute base for og/twitter image URLs. Vercel injects VERCEL_URL without a
 // scheme; NEXT_PUBLIC_SITE_URL overrides it for any other host.
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : "http://localhost:3000");
+const siteUrl = SITE_URL;
+
+const SITE_DESCRIPTION =
+  "Rally your friends into a fitness challenge, everyone stakes the pot, compete, verify the results — winner takes it. Wallets start with play money.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -35,9 +35,32 @@ export const metadata: Metadata = {
     default: "Stakes — challenge your friends, stake the pot",
     template: "%s · Stakes",
   },
-  description:
-    "Rally your friends into a fitness challenge, everyone stakes the pot, compete, verify the results — winner takes it. Wallets start with play money.",
+  description: SITE_DESCRIPTION,
   applicationName: "Stakes",
+  // Site-wide defaults; individual routes override title/description/url.
+  // Note: child segments that declare their own `openGraph` REPLACE this whole
+  // object, so each one re-spreads OG_IMAGE (see lib/site.ts).
+  openGraph: {
+    type: "website",
+    siteName: "Stakes",
+    locale: "en_GB",
+    url: "/",
+    title: "Stakes — challenge your friends, stake the pot",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Stakes — challenge your friends, stake the pot",
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE.url],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large" },
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

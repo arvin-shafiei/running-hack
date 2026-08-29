@@ -41,4 +41,12 @@ export interface TrackerFinal {
   value: number;
   unit: string;
   evidence?: Evidence;
+  /**
+   * How long the attempt took. Time-scored challenges ("1-Mile Time Trial" is
+   * `seconds` + `higherWins:false`) are graded on the clock, not on the
+   * distance the GPS accumulated, so the recorder needs the duration to submit
+   * the right number. Optional: pose studios don't always have a meaningful
+   * elapsed window.
+   */
+  elapsedMs?: number;
 }

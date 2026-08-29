@@ -61,9 +61,62 @@ export function formatPace(minPerUnit: number | null): string {
 }
 
 /**
- * A hard-coded ~0.5 mile loop (a lap of a park in central London) used by the
- * run tracker's simulate mode. Points are ~every 12–18 m so the haversine
- * integration and pacing behave like a real ~1 Hz GPS stream.
+ * Interpolate a point a given fraction of the way from `a` to `b`.
+ *
+ * Linear in lat/lng, which is accurate to well under a metre over the ~30 m
+ * gaps between waypoints on the simulated track — far below GPS noise.
+ */
+export function lerpPoint(a: GeoPoint, b: GeoPoint, f: number): GeoPoint {
+  return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f };
+}
+
+/**
+ * Walk a fixed distance along a polyline from a position expressed as
+ * (segment index, metres already consumed into that segment). Wraps at the end
+ * so a looped track can be run indefinitely.
+ *
+ * This is what makes the simulated run *honest about speed*: the replay advances
+ * by a real-world distance per tick rather than jumping a whole waypoint, so the
+ * resulting fixes are separated by a plausible runner's stride instead of an
+ * implausible teleport that the tracker's speed guard would (correctly) discard.
+ */
+export function advanceAlongTrack(
+  track: GeoPoint[],
+  segIndex: number,
+  segOffsetM: number,
+  advanceM: number,
+): { point: GeoPoint; segIndex: number; segOffsetM: number } {
+  if (track.length < 2) {
+    return { point: track[0] ?? { lat: 0, lng: 0 }, segIndex: 0, segOffsetM: 0 };
+  }
+  let i = segIndex % track.length;
+  let remaining = segOffsetM + advanceM;
+  // Guard against a pathological loop if every segment were zero-length.
+  for (let guard = 0; guard < track.length * 4; guard += 1) {
+    const a = track[i];
+    const b = track[(i + 1) % track.length];
+    const segLen = haversineMeters(a, b);
+    if (segLen <= 0) {
+      i = (i + 1) % track.length;
+      continue;
+    }
+    if (remaining < segLen) {
+      return { point: lerpPoint(a, b, remaining / segLen), segIndex: i, segOffsetM: remaining };
+    }
+    remaining -= segLen;
+    i = (i + 1) % track.length;
+  }
+  return { point: track[i], segIndex: i, segOffsetM: 0 };
+}
+
+/**
+ * A hard-coded loop (a lap of a park in central London) used by the run
+ * tracker's simulate mode.
+ *
+ * NOTE: these waypoints are ~29 m apart, so they are *route geometry*, not a
+ * fix-per-second stream. The simulator interpolates along them at a set running
+ * speed (see `advanceAlongTrack`); replaying them one-per-tick would imply ~70 mph
+ * and every segment would be thrown out by the tracker's teleport guard.
  */
 export const SIMULATED_RUN_TRACK: GeoPoint[] = [
   { lat: 51.50239, lng: -0.15963 },

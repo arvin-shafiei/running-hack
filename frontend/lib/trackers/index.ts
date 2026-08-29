@@ -91,6 +91,12 @@ export interface TrackerConfig {
   simulate?: boolean;
   /** Override the simulated track. */
   simulateTrack?: GeoPoint[];
+  /**
+   * Speed multiplier for `simulate` mode (default 1 = a real 8:00/mile pace).
+   * A demo on stage can't wait 8 minutes for a mile, so the UI offers a
+   * clearly-labelled fast replay. Never applies to real GPS.
+   */
+  simulateSpeed?: number;
   /** Distance unit for run tracking (default "miles"). */
   distanceUnit?: "miles" | "km";
 

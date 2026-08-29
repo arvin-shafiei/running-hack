@@ -19,8 +19,9 @@ import (
 )
 
 // DefaultWalletPence is the play-money welcome balance granted to newly
-// registered users (500 coins, i.e. £5.00) so there is something to bet with.
-const DefaultWalletPence = 500
+// registered users (£50.00). It has to cover the dearest buy-in plus a side
+// bet, or a new account can only afford the cheapest lobby on the board.
+const DefaultWalletPence = 5000
 
 // AuthProvider is the swappable authentication seam. The mock implementation
 // treats the opaque token as the userId; a real JWT/OAuth provider can be

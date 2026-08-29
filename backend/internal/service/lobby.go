@@ -312,8 +312,16 @@ func (s *LobbyService) SubmitResult(userID, lobbyID string, value float64, evide
 	if m == nil {
 		return nil, fmt.Errorf("%w: only members can submit a result", domain.ErrForbidden)
 	}
-	if lobby.Status != domain.LobbyLocked && lobby.Status != domain.LobbyActive {
+	// An open lobby accepts results too: posting one is what starts the heat,
+	// so requiring the owner to lock first meant a player could complete a full
+	// set on camera and only then be told it did not count.
+	if lobby.Status != domain.LobbyOpen &&
+		lobby.Status != domain.LobbyLocked &&
+		lobby.Status != domain.LobbyActive {
 		return nil, fmt.Errorf("%w: lobby is not accepting results", domain.ErrConflict)
+	}
+	if m.StakeStatus != domain.StakePaid {
+		return nil, fmt.Errorf("%w: stake in before posting a result", domain.ErrConflict)
 	}
 	unit := ""
 	if ch, cerr := s.store.Challenges().Get(lobby.ChallengeID); cerr == nil {

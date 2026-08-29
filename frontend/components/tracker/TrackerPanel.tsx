@@ -49,8 +49,22 @@ export interface TrackerPanelProps {
     value: number;
     unit: string;
     evidence?: Evidence;
+    /** Duration of the attempt, for challenges scored on the clock. */
+    elapsedMs?: number;
   }) => void;
 }
+
+/**
+ * Bundled ground-truth clips, keyed by pose mode.
+ *
+ * Offered as a one-click source inside the studio so accuracy can be shown on a
+ * stage (or a projector) without anyone doing push-ups. `truth` is the hand
+ * counted number for the clip, surfaced next to the model's live count.
+ */
+const SAMPLE_CLIPS: Record<"pushup" | "starjump", { src: string; truth: string }> = {
+  pushup: { src: "/samples/pushups.webm", truth: "3 reps" },
+  starjump: { src: "/samples/jumping-jacks.webm", truth: "~7–8 jacks" },
+};
 
 const LABELS: Record<TrackerPanelProps["mode"], { title: string; desc: string }> = {
   pushup: {
@@ -90,7 +104,12 @@ export default function TrackerPanel({ mode, onComplete }: TrackerPanelProps) {
 
   const submit = () => {
     if (!pending) return;
-    onComplete({ value: pending.value, unit: pending.unit, evidence: pending.evidence });
+    onComplete({
+      value: pending.value,
+      unit: pending.unit,
+      evidence: pending.evidence,
+      elapsedMs: pending.elapsedMs,
+    });
     setSubmitted(true);
   };
 
@@ -182,6 +201,7 @@ export default function TrackerPanel({ mode, onComplete }: TrackerPanelProps) {
             onPartial={setLive}
             onFinal={onFinal}
             onRunningChange={onRunningChange}
+            sample={SAMPLE_CLIPS[mode]}
           />
         )}
 
@@ -243,12 +263,22 @@ function Stat({
   small?: boolean;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-2 px-3 py-3 text-center">
+    <div className="rounded-lg border border-line bg-surface-2 px-2 py-3 text-center sm:px-3">
+      {/* Fluid figure: three of these sit in a grid-cols-3 inside a lg Card, so
+          the cell is only ~85px wide at 360px. A fixed text-3xl overflows there
+          (a running "10:24" clock or a 3-digit rep count). Clamp scales it down
+          on a phone and restores the full 30px from ~430px up. */}
       <div
         className={
           "font-mono font-bold tabular-nums slashed-zero " +
-          (small ? "truncate text-base leading-[1.875rem] " : "text-3xl ") +
-          (accent ? "text-brand" : "text-ink-strong")
+          (small
+            ? "truncate text-base leading-[1.875rem] "
+            : "text-[clamp(1.25rem,6vw,1.875rem)] leading-[1.2] ") +
+          // `brand-text` rather than `brand`: this figure sits on `surface-2`,
+          // which is near-white in the light theme where raw lime measures
+          // 1.29:1. `brand-text` is the token that darkens to olive in light
+          // and stays hi-vis lime on dark, so the live count reads in both.
+          (accent ? "text-brand-text" : "text-ink-strong")
         }
       >
         {value}

@@ -34,8 +34,10 @@ func TestRegisterHashesPasswordAndGrantsWelcomeBalance(t *testing.T) {
 	if user.Email != "alice@example.com" {
 		t.Fatalf("email not normalized: %q", user.Email)
 	}
-	if service.DefaultWalletPence != 500 {
-		t.Fatalf("DefaultWalletPence = %d, want 500 (WAVE2 §A welcome balance)", service.DefaultWalletPence)
+	// The exact figure is a product call, but it has to clear the dearest seeded
+	// buy-in (1000) or a new account cannot join most of the board.
+	if service.DefaultWalletPence < 1000 {
+		t.Fatalf("DefaultWalletPence = %d, want >= 1000 so a new user can afford a lobby", service.DefaultWalletPence)
 	}
 	if user.WalletPence != service.DefaultWalletPence {
 		t.Fatalf("welcome balance = %d, want %d", user.WalletPence, service.DefaultWalletPence)

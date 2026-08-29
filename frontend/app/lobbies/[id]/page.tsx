@@ -1,17 +1,29 @@
 "use client";
 
+/**
+ * The lobby room — the money loop: stake in -> record -> settle -> paid.
+ *
+ * Everything on this page reads its state from ONE derivation (`deriveFlow`).
+ * That is deliberate: the page previously let each panel decide for itself
+ * whether it should render, which is how a camera recorder ended up on screen
+ * in a lobby whose backend refuses results. Now `flow.canRecord` is the single
+ * gate, and it mirrors the server's rule exactly (locked | active).
+ *
+ * Layout priority, top to bottom: the FlowRail (what do I do now, plus the one
+ * loud action) -> the recorder when it's your turn -> standings -> the book ->
+ * the roster. Sidebar carries the pot and the seat/owner controls.
+ */
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/auth";
-import type { Challenge, Evidence, Lobby } from "@/lib/types";
+import type { Bet, Challenge, Evidence, Lobby } from "@/lib/types";
 import {
-  Avatar,
   Badge,
   Button,
   Card,
-  CardHeader,
   CardTitle,
   Money,
   Skeleton,
@@ -26,13 +38,19 @@ import {
   IconTarget,
   IconTrophy,
   IconUsers,
+  IconWallet,
 } from "@/components/ui/icons";
 import { MemberList } from "@/components/lobby/MemberList";
 import { BettingBoard } from "@/components/lobby/BettingBoard";
+import { type RecordedResult } from "@/components/lobby/ResultRecorder";
 import {
-  ResultRecorder,
-  type RecordedResult,
-} from "@/components/lobby/ResultRecorder";
+  RecordPanel,
+  PostedSummary,
+  VerifyFooter,
+} from "@/components/lobby/RecordPanel";
+import { FlowRail, PostedProgress } from "@/components/lobby/FlowRail";
+import { SettlementPanel } from "@/components/lobby/SettlementPanel";
+import { deriveFlow, pendingMembers } from "@/components/lobby/flow";
 import { useUsers, displayNameFor } from "@/components/lobby/useUsers";
 import {
   challengeTypeLabel,
@@ -44,11 +62,7 @@ import {
   trackingModeLabel,
   winRuleLabel,
 } from "@/components/lobby/meta";
-import {
-  ErrorBanner,
-  ErrorState,
-  PageContainer,
-} from "@/components/lobby/ui";
+import { ErrorBanner, ErrorState, PageContainer } from "@/components/lobby/ui";
 import { Leaderboard, ShareSheet } from "@/components/social";
 
 export default function LobbyRoomPage() {
@@ -62,12 +76,17 @@ export default function LobbyRoomPage() {
   const [notFound, setNotFound] = useState(false);
 
   const [joinCode, setJoinCode] = useState("");
-  const [busy, setBusy] = useState<null | "join" | "leave" | "lock" | "settle" | "verify">(
-    null,
-  );
+  const [busy, setBusy] = useState<
+    null | "join" | "leave" | "lock" | "settle" | "verify"
+  >(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastRecorded, setLastRecorded] = useState<RecordedResult | null>(null);
   const [verifyRequested, setVerifyRequested] = useState(false);
+
+  // Settlement needs the viewer's own bets so the payout receipt can show what
+  // every side bet returned. The board fetches its own copy for the live odds;
+  // this read is only used once the lobby is settled.
+  const [settledBets, setSettledBets] = useState<Bet[] | null>(null);
 
   const load = useCallback(async () => {
     // A missing id can never resolve, so it must land on a terminal state
@@ -112,6 +131,25 @@ export default function LobbyRoomPage() {
     void load();
   }, [sessionStatus, load]);
 
+  // Pull the resolved book once the lobby settles, for the payout receipt.
+  const lobbyStatus = lobby?.status;
+  useEffect(() => {
+    if (!id || lobbyStatus !== "settled") return;
+    let cancelled = false;
+    api.lobbies.bets
+      .list(id)
+      .then((payload) => {
+        if (!cancelled) setSettledBets(payload.bets);
+      })
+      .catch(() => {
+        // The receipt degrades to the competitor payout alone — not fatal.
+        if (!cancelled) setSettledBets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, lobbyStatus]);
+
   const memberIds = useMemo(
     () => lobby?.members.map((m) => m.userId) ?? [],
     [lobby],
@@ -154,15 +192,13 @@ export default function LobbyRoomPage() {
     if (!myMembership?.result) return;
     setActionError(null);
     setBusy("verify");
-    const evidence: Evidence =
-      lastRecorded?.evidence ??
-      {
-        type: "note",
-        payload: {
-          value: myMembership.result.value,
-          unit: myMembership.result.unit,
-        },
-      };
+    const evidence: Evidence = lastRecorded?.evidence ?? {
+      type: "note",
+      payload: {
+        value: myMembership.result.value,
+        unit: myMembership.result.unit,
+      },
+    };
     try {
       await api.lobbies.verifications.create(lobby.id, {
         kind: "result",
@@ -182,11 +218,12 @@ export default function LobbyRoomPage() {
 
   /* --------------------------------------------------------------- gates -- */
 
-  if (sessionStatus === "loading") {
+  if (sessionStatus === "loading" || (!lobby && !notFound && !loadError)) {
     return (
       <PageContainer>
         <Skeleton height={40} width={220} radius="rounded-md" />
-        <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Skeleton height={128} radius="rounded-lg" className="mt-6" />
+        <div className="mt-6 grid min-w-0 gap-6 lg:grid-cols-[1.4fr_1fr]">
           <Skeleton height={420} radius="rounded-lg" />
           <Skeleton height={320} radius="rounded-lg" />
         </div>
@@ -219,49 +256,142 @@ export default function LobbyRoomPage() {
     );
   }
 
-  if (!lobby) {
-    return (
-      <PageContainer>
-        <Skeleton height={40} width={220} radius="rounded-md" />
-        <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <Skeleton height={420} radius="rounded-lg" />
-          <Skeleton height={320} radius="rounded-lg" />
-        </div>
-      </PageContainer>
-    );
-  }
+  if (!lobby) return null;
 
   /* ----------------------------------------------------------- derived ---- */
 
+  // ONE derivation drives every gate, every instruction and every button on
+  // this page. See components/lobby/flow.ts.
+  const flow = deriveFlow({
+    lobby,
+    viewer: user ?? null,
+    authenticated: sessionStatus === "authenticated",
+  });
+
   const membership = lobby.members.find((m) => m.userId === user?.id) ?? null;
-  const isMember = Boolean(membership);
-  const isOwner =
-    Boolean(user) &&
-    (lobby.createdBy === user!.id ||
-      membership?.role === "owner" ||
-      user!.roles.includes("admin"));
   const paid = countPaid(lobby.members);
-  const potPence = lobby.potPence ?? derivePotPence(lobby.members, lobby.stakePence);
-  const isFull = lobby.members.length >= lobby.maxMembers;
+  const potPence =
+    lobby.potPence ?? derivePotPence(lobby.members, lobby.stakePence);
   const canAfford = (user?.walletPence ?? 0) >= lobby.stakePence;
-  const isSettled = lobby.status === "settled";
-  const isCancelled = lobby.status === "cancelled";
   const trackerMode = trackerModeForChallenge(challenge ?? undefined);
+  const waitingOn = pendingMembers(lobby.members).map((m) =>
+    displayNameFor(users, m.userId),
+  );
 
-  // Anonymous spectators see every public figure on this page; only the
-  // controls that move money or state swap out for a sign-in prompt.
-  const isAnonymous = sessionStatus !== "authenticated" || !user;
+  /* ------------------------------------------------------ primary action -- */
 
-  const canJoin = !isAnonymous && !isMember && lobby.status === "open" && !isFull;
-  const canLeave = isMember && lobby.status === "open" && !isOwner;
-  const canRecord =
-    isMember &&
-    (lobby.status === "open" ||
-      lobby.status === "locked" ||
-      lobby.status === "active");
-  const canLock = isOwner && lobby.status === "open";
-  const canSettle =
-    isOwner && (lobby.status === "locked" || lobby.status === "active");
+  const joinButton = (
+    <Button
+      size="lg"
+      loading={busy === "join"}
+      disabled={
+        !canAfford || (lobby.visibility === "private" && !joinCode.trim())
+      }
+      iconRight={<IconArrowRight />}
+      onClick={() =>
+        runAction(
+          "join",
+          () =>
+            api.lobbies.join(
+              lobby.id,
+              lobby.visibility === "private"
+                ? { joinCode: joinCode.trim() }
+                : {},
+            ),
+          true,
+        )
+      }
+    >
+      Stake in · <Money pence={lobby.stakePence} weight="semibold" />
+    </Button>
+  );
+
+  const lockButton = (
+    <Button
+      size="lg"
+      loading={busy === "lock"}
+      iconRight={<IconArrowRight />}
+      onClick={() => runAction("lock", () => api.lobbies.lock(lobby.id))}
+    >
+      Lock lobby &amp; start
+    </Button>
+  );
+
+  const settleButton = (
+    <Button
+      size="lg"
+      loading={busy === "settle"}
+      iconLeft={<IconTrophy />}
+      onClick={() =>
+        runAction("settle", () => api.lobbies.settle(lobby.id), true)
+      }
+    >
+      Settle &amp; pay out · <Money pence={potPence} weight="semibold" />
+    </Button>
+  );
+
+  /** The single loudest control on the page, chosen by the current step. */
+  const primaryAction = (() => {
+    switch (flow.step) {
+      case "signIn":
+        return (
+          <Button href="/onboarding" size="lg" iconRight={<IconArrowRight />}>
+            Sign in to join · <Money pence={lobby.stakePence} weight="semibold" />
+          </Button>
+        );
+      case "join":
+        return joinButton;
+      case "joinBlockedFunds":
+        return (
+          <Button href="/wallet" size="lg" iconLeft={<IconWallet />}>
+            Top up your wallet
+          </Button>
+        );
+      case "ownerShouldLock":
+        return lockButton;
+      case "record":
+        return (
+          <Button
+            href="#record"
+            size="lg"
+            iconRight={<IconTarget />}
+            aria-label="Jump to the recorder"
+          >
+            Open the recorder
+          </Button>
+        );
+      case "ownerShouldSettle":
+        return settleButton;
+      case "waitingForLock":
+        // The owner holds the only key here, so this viewer has nothing to
+        // press in THIS lobby. Without an action the rail is a dead end — offer
+        // the one thing that always moves them forward: another heat to enter.
+        return (
+          <Button href="/lobbies" size="lg" variant="secondary" iconRight={<IconArrowRight />}>
+            Browse other lobbies
+          </Button>
+        );
+      case "won":
+      case "lost":
+      case "settledSpectator":
+      case "cancelled":
+        return (
+          <Button href="/lobbies" size="lg" iconRight={<IconArrowRight />}>
+            Find another lobby
+          </Button>
+        );
+      default:
+        return null;
+    }
+  })();
+
+  /** Progress is shown wherever the honest instruction is "wait". */
+  const showProgress =
+    flow.step === "waitingForOthers" ||
+    flow.step === "waitingForSettle" ||
+    flow.step === "waitingForLock" ||
+    flow.step === "ownerShouldSettle" ||
+    (flow.step === "spectate" && flow.fieldSize > 0);
 
   const winnerName = lobby.winnerUserId
     ? displayNameFor(users, lobby.winnerUserId)
@@ -269,7 +399,7 @@ export default function LobbyRoomPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
+      {/* -------------------------------------------------------- header -- */}
       <div className="flex flex-col gap-4 border-b border-line pb-6">
         <div className="flex items-center gap-2 text-sm">
           <Link
@@ -300,59 +430,86 @@ export default function LobbyRoomPage() {
 
       {actionError && <ErrorBanner message={actionError} className="mt-6" />}
 
-      {/* Settled banner */}
-      {isSettled && (
-        <Card
-          padding="lg"
-          elevated
-          className="mt-6 border-pot/40 bg-pot-soft/60"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-pot text-pot-fg">
-                <IconTrophy className="h-6 w-6" />
-              </span>
-              <div>
-                <div className="text-xs font-medium uppercase tracking-wider text-pot-text">
-                  Winner takes the pot
-                </div>
-                <div className="mt-0.5 flex items-center gap-2">
-                  {lobby.winnerUserId && (
-                    <Avatar
-                      name={winnerName ?? undefined}
-                      src={users[lobby.winnerUserId]?.avatarUrl}
-                      size="sm"
-                    />
-                  )}
-                  <span className="font-display text-lg font-bold text-ink-strong">
-                    {winnerName ?? "Settled"}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-                Payout
-              </div>
-              <Money pence={potPence} tone="pot" size="xl" weight="bold" />
-            </div>
-          </div>
-        </Card>
+      {/* ------------------------------------------------ what do I do now -- */}
+      {flow.isSettled ? (
+        <SettlementPanel
+          lobby={lobby}
+          users={users}
+          challenge={challenge ?? undefined}
+          viewer={user ?? null}
+          bets={settledBets}
+        />
+      ) : (
+        <FlowRail
+          flow={flow}
+          potPence={potPence}
+          action={primaryAction}
+          progress={
+            showProgress ? (
+              <PostedProgress
+                posted={flow.posted}
+                field={flow.fieldSize}
+                waitingOn={waitingOn}
+              />
+            ) : undefined
+          }
+        />
       )}
 
+      {/* `min-w-0` on both columns is load-bearing: a grid item defaults to
+          min-width:auto, so a wide descendant (the pot meter fill, a long
+          runner name) forces the track wider than the viewport. Without it
+          this page scrolled horizontally to 716px at a 360px viewport. */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        {/* Main column */}
-        <div className="flex flex-col gap-6">
+        {/* ------------------------------------------------- main column -- */}
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* THE MOMENT. Sits above the standings whenever the viewer is a
+              competitor in a live lobby, so recording is never a hunt. */}
+          {flow.isMember && !flow.isTerminal && (
+            <>
+              {flow.canRecord && membership?.result && (
+                <PostedSummary result={membership.result} potPence={potPence} />
+              )}
+              <RecordPanel
+                lobby={lobby}
+                challenge={challenge ?? undefined}
+                mode={trackerMode}
+                existingResult={membership?.result}
+                unlocked={flow.canRecord}
+                lockAction={flow.canLock ? lockButton : undefined}
+                onSubmitted={onResultSubmitted}
+                verifyFooter={
+                  membership?.result ? (
+                    <VerifyFooter
+                      lobbyId={lobby.id}
+                      requested={verifyRequested}
+                      verified={Boolean(membership.result.verified)}
+                      busy={busy === "verify"}
+                      onRequest={requestVerification}
+                    />
+                  ) : undefined
+                }
+              />
+            </>
+          )}
+
           {/* Live standings — ranked by the win rule, with movement arrows. */}
           <Card padding="md">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <CardTitle className="flex items-center gap-2">
                 <IconTrophy className="h-5 w-5 text-pot-text" />
                 Leaderboard
               </CardTitle>
-              <span className="font-mono text-sm tabular-nums text-ink-muted">
-                {lobby.members.length}/{lobby.maxMembers}
-              </span>
+              <div className="flex items-center gap-3">
+                {!flow.isTerminal && flow.fieldSize > 0 && (
+                  <span className="font-mono text-xs tabular-nums text-ink-muted">
+                    {flow.posted}/{flow.fieldSize} posted
+                  </span>
+                )}
+                <span className="font-mono text-sm tabular-nums text-ink-muted">
+                  {lobby.members.length}/{lobby.maxMembers}
+                </span>
+              </div>
             </div>
             <div className="mt-4">
               <Leaderboard
@@ -375,7 +532,7 @@ export default function LobbyRoomPage() {
             lobby={lobby}
             users={users}
             viewer={user}
-            isCompetitor={isMember}
+            isCompetitor={flow.isMember}
             onWalletChanged={refresh}
           />
 
@@ -395,82 +552,10 @@ export default function LobbyRoomPage() {
               />
             </div>
           </Card>
-
-          {/* Record result */}
-          {canRecord && (
-            <Card padding="md">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <IconTarget className="h-5 w-5 text-brand-text" />
-                  Record your result
-                </CardTitle>
-              </CardHeader>
-              <div className="mt-4">
-                <ResultRecorder
-                  lobbyId={lobby.id}
-                  mode={trackerMode}
-                  existingResult={membership?.result}
-                  onSubmitted={onResultSubmitted}
-                />
-              </div>
-
-              {membership?.result && (
-                <div className="mt-4 border-t border-line-subtle pt-4">
-                  {verifyRequested ? (
-                    <div className="flex items-center gap-2 text-sm text-success-text">
-                      <IconCheck className="h-4 w-4" />
-                      Verification requested — peers can vote in the verify
-                      center.
-                      <Link
-                        href={`/verify?lobby=${lobby.id}`}
-                        className="font-medium text-brand-text underline-offset-2 hover:underline"
-                      >
-                        Open
-                      </Link>
-                    </div>
-                  ) : membership.result.verified ? (
-                    <div className="flex items-center gap-2 text-sm text-success-text">
-                      <IconShieldCheck className="h-4 w-4" />
-                      Your result is verified.
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-sm text-ink-muted">
-                        Ask other players to verify your result before payout.
-                      </p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={requestVerification}
-                        loading={busy === "verify"}
-                        iconLeft={<IconShieldCheck />}
-                      >
-                        Request verification
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </Card>
-          )}
-
-          {/* Non-member prompt */}
-          {!isMember && !isAnonymous && !isSettled && !isCancelled && (
-            <Card padding="md" className="border-dashed">
-              <div className="flex flex-col items-start gap-2">
-                <CardTitle as="h3">Not in this lobby yet</CardTitle>
-                <p className="text-sm text-ink-muted">
-                  {lobby.status === "open"
-                    ? "Stake in from the pot panel to claim a seat and record your result."
-                    : "This lobby is already underway and no longer taking players."}
-                </p>
-              </div>
-            </Card>
-          )}
         </div>
 
-        {/* Sidebar */}
-        <div className="flex flex-col gap-6">
+        {/* ----------------------------------------------------- sidebar -- */}
+        <div className="flex min-w-0 flex-col gap-6">
           {/* Pot */}
           <Card padding="md">
             <StakeMeter
@@ -481,40 +566,35 @@ export default function LobbyRoomPage() {
               label="Live pot"
             />
             <div className="mt-4 flex items-center justify-between border-t border-line-subtle pt-4 text-sm">
-              <span className="text-ink-muted">Winner takes</span>
+              <span className="text-ink-muted">
+                {flow.isSettled ? "Winner took" : "Winner takes"}
+              </span>
               <Money pence={potPence} tone="pot" size="lg" weight="bold" />
             </div>
+            {flow.isSettled && winnerName && (
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <span className="text-ink-muted">Winner</span>
+                <span className="font-medium text-success-text">
+                  {winnerName}
+                </span>
+              </div>
+            )}
           </Card>
 
-          {/* Actions */}
-          {!isSettled && !isCancelled && (
+          {/* Your seat + owner controls */}
+          {!flow.isTerminal && (
             <Card padding="md" className="flex flex-col gap-3">
-              <CardTitle as="h3">
-                Your seat
-              </CardTitle>
+              <CardTitle as="h3">Your seat</CardTitle>
 
-              {isAnonymous && (
-                <>
-                  <p className="text-sm text-ink-muted">
-                    {lobby.status === "open"
-                      ? "This lobby is open. Sign in to stake in and claim a seat."
-                      : "This lobby is already underway."}
-                  </p>
-                  {lobby.status === "open" && (
-                    <Button
-                      href="/onboarding"
-                      fullWidth
-                      size="lg"
-                      iconRight={<IconArrowRight />}
-                    >
-                      Sign in to join ·{" "}
-                      <Money pence={lobby.stakePence} weight="semibold" />
-                    </Button>
-                  )}
-                </>
+              {flow.isAnonymous && (
+                <p className="text-sm text-ink-muted">
+                  {lobby.status === "open"
+                    ? "This lobby is open. Sign in to stake in and claim a seat."
+                    : "This lobby is already underway. You can still watch and back a competitor."}
+                </p>
               )}
 
-              {canJoin && (
+              {flow.canJoin && (
                 <>
                   {lobby.visibility === "private" && (
                     <Field label="Join code" required>
@@ -526,32 +606,7 @@ export default function LobbyRoomPage() {
                       />
                     </Field>
                   )}
-                  <Button
-                    fullWidth
-                    size="lg"
-                    loading={busy === "join"}
-                    disabled={
-                      !canAfford ||
-                      (lobby.visibility === "private" && !joinCode.trim())
-                    }
-                    iconRight={<IconArrowRight />}
-                    onClick={() =>
-                      runAction(
-                        "join",
-                        () =>
-                          api.lobbies.join(
-                            lobby.id,
-                            lobby.visibility === "private"
-                              ? { joinCode: joinCode.trim() }
-                              : {},
-                          ),
-                        true,
-                      )
-                    }
-                  >
-                    Stake in ·{" "}
-                    <Money pence={lobby.stakePence} weight="semibold" />
-                  </Button>
+                  <div className="[&>button]:w-full">{joinButton}</div>
                   {!canAfford && (
                     <p className="text-xs text-danger-text">
                       Not enough coins for the buy-in.{" "}
@@ -567,22 +622,27 @@ export default function LobbyRoomPage() {
                 </>
               )}
 
-              {!isAnonymous && !isMember && isFull && lobby.status === "open" && (
+              {flow.step === "joinBlockedFull" && (
                 <p className="text-sm text-ink-muted">
-                  This lobby is full — every seat is taken.
+                  This lobby is full — every seat is taken. Back a competitor on
+                  the book instead.
                 </p>
               )}
 
-              {isMember && (
+              {flow.isMember && (
                 <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-sm">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-success-soft text-success-text">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-text">
                     <IconCheck className="h-4 w-4" />
                   </span>
-                  <span className="text-ink">You&apos;re in this lobby.</span>
+                  <span className="text-ink">
+                    You&apos;re in ·{" "}
+                    <Money pence={lobby.stakePence} compact tone="muted" />{" "}
+                    staked
+                  </span>
                 </div>
               )}
 
-              {canLeave && (
+              {flow.canLeave && (
                 <Button
                   variant="outline"
                   fullWidth
@@ -596,12 +656,12 @@ export default function LobbyRoomPage() {
               )}
 
               {/* Owner controls */}
-              {(canLock || canSettle) && (
+              {(flow.canLock || flow.canSettle) && (
                 <div className="mt-1 flex flex-col gap-2 border-t border-line-subtle pt-3">
                   <span className="text-xs font-medium uppercase tracking-wider text-ink-subtle">
                     Owner controls
                   </span>
-                  {canLock && (
+                  {flow.canLock && (
                     <Button
                       variant="secondary"
                       fullWidth
@@ -613,7 +673,7 @@ export default function LobbyRoomPage() {
                       Lock lobby
                     </Button>
                   )}
-                  {canSettle && (
+                  {flow.canSettle && (
                     <Button
                       fullWidth
                       loading={busy === "settle"}
@@ -630,9 +690,11 @@ export default function LobbyRoomPage() {
                     </Button>
                   )}
                   <p className="text-xs text-ink-subtle">
-                    {canLock
-                      ? "Locking stops new players joining, then you can settle."
-                      : "Settling picks the winner and pays the pot out."}
+                    {flow.canLock
+                      ? "Locking closes the seats and opens the recorder for every player."
+                      : flow.allPosted
+                        ? "Everyone has posted — settling pays the pot to the winner."
+                        : `${flow.posted} of ${flow.fieldSize} have posted. Settling now pays out on the results that are in.`}
                   </p>
                 </div>
               )}
@@ -640,16 +702,15 @@ export default function LobbyRoomPage() {
           )}
 
           {/* Share surface — join code, link, native share sheet */}
-          {!isSettled && !isCancelled && (lobby.visibility === "public" || isMember) && (
-            <ShareSheet lobby={lobby} challengeTitle={challenge?.title} />
-          )}
+          {!flow.isTerminal &&
+            (lobby.visibility === "public" || flow.isMember) && (
+              <ShareSheet lobby={lobby} challengeTitle={challenge?.title} />
+            )}
 
           {/* Challenge details */}
           {challenge && (
             <Card padding="md">
-              <CardTitle as="h3">
-                The challenge
-              </CardTitle>
+              <CardTitle as="h3">The challenge</CardTitle>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
                 {challenge.description}
               </p>

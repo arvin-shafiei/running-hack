@@ -7,8 +7,7 @@ import { useSession } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Field";
-import { Money } from "@/components/ui/Money";
-import { Avatar } from "@/components/ui/Avatar";
+import { Skeleton, SkeletonText } from "@/components/ui/Skeleton";
 import { LogoMark } from "@/components/Logo";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import {
@@ -16,12 +15,12 @@ import {
   PasswordStrengthMeter,
 } from "@/components/auth/passwordStrength";
 import {
-  IconArrowRight,
-  IconCheck,
   IconShieldCheck,
   IconTrophy,
   IconUsers,
+  IconWallet,
 } from "@/components/ui/icons";
+import { NextStep } from "./NextStep";
 
 type Mode = "register" | "login";
 
@@ -41,7 +40,7 @@ function isValidEmail(value: string): boolean {
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { status, user, register, login, signOut } = useSession();
+  const { status, user, register, login } = useSession();
 
   const [mode, setMode] = useState<Mode>("register");
   const [email, setEmail] = useState("");
@@ -66,40 +65,23 @@ export default function OnboardingPage() {
     confirm: confirmRef,
   };
 
-  // Already signed in — offer to continue.
+  // Signed in — whether from a moment ago or a previous visit. Never a
+  // dead-end: NextStep hands over two working ways into a lobby.
   if (status === "authenticated" && user) {
+    return <NextStep user={user} />;
+  }
+
+  // Still rehydrating the persisted session on boot. Without this the form
+  // flashes in for a returning visitor before NextStep replaces it.
+  if (status === "loading") {
     return (
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-16">
-        <Card padding="lg" elevated className="text-center">
-          <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success-text">
-            <IconCheck className="h-6 w-6" />
-          </span>
-          <h1 className="mt-4 font-display text-xl font-bold text-ink-strong">
-            You&apos;re all set
-          </h1>
-          <div className="mt-4 flex items-center justify-center gap-3 rounded-lg border border-line bg-surface-2 p-3">
-            <Avatar name={user.displayName} src={user.avatarUrl} size="md" />
-            <div className="text-left">
-              <p className="text-sm font-medium text-ink">{user.displayName}</p>
-              <p className="text-xs text-ink-subtle">
-                Wallet{" "}
-                <Money pence={user.walletPence} tone="pot" size="sm" /> · play money
-              </p>
-            </div>
-          </div>
-          <div className="mt-6 flex flex-col gap-2">
-            <Button
-              href="/lobbies"
-              size="lg"
-              fullWidth
-              iconRight={<IconArrowRight />}
-            >
-              Go to lobbies
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => signOut()}>
-              Sign out
-            </Button>
-          </div>
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:py-16">
+        <Card padding="lg" elevated className="flex flex-col gap-4">
+          <Skeleton variant="circle" width={48} height={48} />
+          <SkeletonText lines={2} />
+          <Skeleton height={64} radius="rounded-lg" />
+          <Skeleton height={48} radius="rounded-lg" />
+          <Skeleton height={48} radius="rounded-lg" />
         </Card>
       </div>
     );
@@ -167,10 +149,14 @@ export default function OnboardingPage() {
           displayName: displayName.trim(),
           password,
         });
+        // No redirect: `status` flips to "authenticated" and this component
+        // swaps itself for <NextStep>, which offers the two working ways into
+        // a lobby. A push to /lobbies here would drop a brand-new user on a
+        // list with no indication of what to do.
       } else {
         await login({ email: email.trim(), password });
+        router.push("/lobbies");
       }
-      router.push("/lobbies");
     } catch (err) {
       if (err instanceof ApiError) {
         if (mode === "register" && err.isConflict) {
@@ -237,10 +223,13 @@ export default function OnboardingPage() {
             </li>
           ))}
         </ul>
+        {/* No hardcoded figure here on purpose: the welcome balance is set by
+            the backend, and the exact amount is shown from the live wallet the
+            instant the account exists (see NextStep). Claiming a number the
+            server doesn't grant is worse than claiming none. */}
         <div className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-sm text-ink-muted">
-          <span>New wallets get</span>
-          <Money pence={5000} compact tone="pot" weight="semibold" />
-          <span>in play money</span>
+          <IconWallet className="h-4 w-4 text-pot-text" />
+          <span>Every new wallet is topped up with play money — no card</span>
         </div>
       </div>
 

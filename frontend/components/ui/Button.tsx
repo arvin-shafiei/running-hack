@@ -31,8 +31,19 @@ export interface ButtonProps
   href?: string;
 }
 
+/**
+ * Base styling WITHOUT a display utility. `cn` is a plain class joiner (no
+ * tailwind-merge), so a caller passing `className="hidden sm:inline-flex"`
+ * cannot beat a hard-coded `inline-flex` here — both are same-layer utilities
+ * and CSS source order decides, not class order. Keeping `display` out of the
+ * base and applying it conditionally (below) lets responsive-hide classes work.
+ */
 const base =
-  "relative inline-flex select-none items-center justify-center whitespace-nowrap rounded-lg font-medium tracking-[-0.01em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+  "relative select-none items-center justify-center whitespace-nowrap rounded-lg font-medium tracking-[-0.01em] transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+
+/** Matches any caller-supplied display utility (`hidden`, `sm:inline-flex`, …). */
+const DISPLAY_OVERRIDE =
+  /(^|\s)(?:[a-z-]+:)*(hidden|block|flex|inline-flex|inline-block|grid|contents)(\s|$)/;
 
 const variants: Record<ButtonVariant, string> = {
   primary:
@@ -105,8 +116,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref,
   ) {
+    // Only apply the default display when the caller hasn't supplied one, so
+    // `className="hidden sm:inline-flex"` actually hides the button.
     const classes = cn(
       base,
+      !DISPLAY_OVERRIDE.test(className ?? "") && "inline-flex",
       variants[variant],
       sizes[size],
       fullWidth && "w-full",
