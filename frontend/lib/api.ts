@@ -1,0 +1,388 @@
+/**
+ * Typed API client — mirrors ARCHITECTURE.md §6 exactly.
+ *
+ * - Base URL from `process.env.NEXT_PUBLIC_API_URL` (default http://localhost:8080).
+ * - Sends `Authorization: Bearer <token>` from the client session (mock auth:
+ *   the token is the userId). A token can also be passed per-call for SSR.
+ * - Parses the `{ error: { code, message } }` envelope into a thrown `ApiError`.
+ * - Methods are grouped by resource: auth, users, challenges, lobbies,
+ *   verifications, health.
+ */
+
+import type {
+  ApiErrorCode,
+  ApiErrorEnvelope,
+  AuthPayload,
+  Challenge,
+  CreateChallengeInput,
+  CreateLobbyInput,
+  CreateVerificationInput,
+  JoinLobbyInput,
+  JoinRandomInput,
+  LobbyQuery,
+  Lobby,
+  LoginInput,
+  RegisterInput,
+  SubmitResultInput,
+  Transaction,
+  User,
+  Verification,
+  VoteInput,
+} from "./types";
+
+export const API_BASE_URL: string =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
+
+const API_V1 = `${API_BASE_URL}/api/v1`;
+const TOKEN_STORAGE_KEY = "stakes.token";
+
+/* ---------------------------------------------------------------- errors -- */
+
+/** Thrown for any non-2xx response, carrying the parsed error envelope. */
+export class ApiError extends Error {
+  readonly code: ApiErrorCode | "network_error" | "unknown";
+  readonly status: number;
+
+  constructor(
+    message: string,
+    code: ApiError["code"],
+    status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+
+  get isUnauthorized(): boolean {
+    return this.code === "unauthorized" || this.status === 401;
+  }
+  get isForbidden(): boolean {
+    return this.code === "forbidden" || this.status === 403;
+  }
+  get isNotFound(): boolean {
+    return this.code === "not_found" || this.status === 404;
+  }
+  get isConflict(): boolean {
+    return this.code === "conflict" || this.status === 409;
+  }
+}
+
+/* ------------------------------------------------------------ token store -- */
+
+let inMemoryToken: string | null = null;
+
+/** Set the bearer token used by subsequent requests (call on sign in/out). */
+export function setAuthToken(token: string | null): void {
+  inMemoryToken = token;
+  if (typeof window === "undefined") return;
+  try {
+    if (token) window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    /* storage unavailable (private mode, etc.) — memory token still works */
+  }
+}
+
+/** Read the current bearer token (memory first, then localStorage). */
+export function getAuthToken(): string | null {
+  if (inMemoryToken) return inMemoryToken;
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/* --------------------------------------------------------------- request -- */
+
+interface RequestOptions {
+  /** Override the session token (e.g. for server-side calls). */
+  token?: string | null;
+  signal?: AbortSignal;
+}
+
+async function send<T>(
+  url: string,
+  method: string,
+  body?: unknown,
+  opts: RequestOptions = {},
+): Promise<T> {
+  const token = opts.token !== undefined ? opts.token : getAuthToken();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: opts.signal,
+    });
+  } catch (err) {
+    throw new ApiError(
+      err instanceof Error ? err.message : "Network request failed",
+      "network_error",
+      0,
+    );
+  }
+
+  if (res.status === 204) return undefined as T;
+
+  const text = await res.text();
+  const data: unknown = text ? safeJson(text) : undefined;
+
+  if (!res.ok) {
+    const envelope = data as ApiErrorEnvelope | undefined;
+    const code = envelope?.error?.code ?? statusToCode(res.status);
+    const message =
+      envelope?.error?.message ?? `Request failed (${res.status})`;
+    throw new ApiError(message, code, res.status);
+  }
+
+  return data as T;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function statusToCode(status: number): ApiError["code"] {
+  switch (status) {
+    case 400:
+      return "bad_request";
+    case 401:
+      return "unauthorized";
+    case 403:
+      return "forbidden";
+    case 404:
+      return "not_found";
+    case 409:
+      return "conflict";
+    default:
+      return "unknown";
+  }
+}
+
+function withQuery(path: string, query?: Record<string, string | undefined>): string {
+  if (!query) return path;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.set(key, value);
+  }
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+/* ----------------------------------------------------------- API surface -- */
+
+export const api = {
+  /** Liveness — `GET /health` and `GET /api/v1/health`. */
+  health: {
+    root: (opts?: RequestOptions) =>
+      send<{ status?: string }>(`${API_BASE_URL}/health`, "GET", undefined, opts),
+    v1: (opts?: RequestOptions) =>
+      send<{ status?: string }>(`${API_V1}/health`, "GET", undefined, opts),
+  },
+
+  auth: {
+    /** POST /api/v1/auth/register -> { user, token } */
+    register: (input: RegisterInput, opts?: RequestOptions) =>
+      send<AuthPayload>(`${API_V1}/auth/register`, "POST", input, opts),
+    /** POST /api/v1/auth/login -> { user, token } */
+    login: (input: LoginInput, opts?: RequestOptions) =>
+      send<AuthPayload>(`${API_V1}/auth/login`, "POST", input, opts),
+    /** GET /api/v1/auth/me -> { user } */
+    me: async (opts?: RequestOptions) =>
+      (await send<{ user: User }>(`${API_V1}/auth/me`, "GET", undefined, opts))
+        .user,
+  },
+
+  users: {
+    /** GET /api/v1/users/{id} -> { user } */
+    get: async (id: string, opts?: RequestOptions) =>
+      (await send<{ user: User }>(`${API_V1}/users/${id}`, "GET", undefined, opts))
+        .user,
+    /** GET /api/v1/users/{id}/transactions -> { transactions } */
+    transactions: async (id: string, opts?: RequestOptions) =>
+      (
+        await send<{ transactions: Transaction[] }>(
+          `${API_V1}/users/${id}/transactions`,
+          "GET",
+          undefined,
+          opts,
+        )
+      ).transactions,
+  },
+
+  challenges: {
+    /** GET /api/v1/challenges -> { challenges } */
+    list: async (opts?: RequestOptions) =>
+      (
+        await send<{ challenges: Challenge[] }>(
+          `${API_V1}/challenges`,
+          "GET",
+          undefined,
+          opts,
+        )
+      ).challenges,
+    /** POST /api/v1/challenges -> { challenge } */
+    create: async (input: CreateChallengeInput, opts?: RequestOptions) =>
+      (
+        await send<{ challenge: Challenge }>(
+          `${API_V1}/challenges`,
+          "POST",
+          input,
+          opts,
+        )
+      ).challenge,
+    /** GET /api/v1/challenges/{id} -> { challenge } */
+    get: async (id: string, opts?: RequestOptions) =>
+      (
+        await send<{ challenge: Challenge }>(
+          `${API_V1}/challenges/${id}`,
+          "GET",
+          undefined,
+          opts,
+        )
+      ).challenge,
+  },
+
+  lobbies: {
+    /** GET /api/v1/lobbies?status=&visibility=&challengeId= -> { lobbies } */
+    list: async (query?: LobbyQuery, opts?: RequestOptions) =>
+      (
+        await send<{ lobbies: Lobby[] }>(
+          withQuery(`${API_V1}/lobbies`, {
+            status: query?.status,
+            visibility: query?.visibility,
+            challengeId: query?.challengeId,
+          }),
+          "GET",
+          undefined,
+          opts,
+        )
+      ).lobbies,
+    /** POST /api/v1/lobbies -> { lobby } */
+    create: async (input: CreateLobbyInput, opts?: RequestOptions) =>
+      (await send<{ lobby: Lobby }>(`${API_V1}/lobbies`, "POST", input, opts))
+        .lobby,
+    /** POST /api/v1/lobbies/join/random -> { lobby } */
+    joinRandom: async (input: JoinRandomInput = {}, opts?: RequestOptions) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/join/random`,
+          "POST",
+          input,
+          opts,
+        )
+      ).lobby,
+    /** GET /api/v1/lobbies/{id} -> { lobby } (potPence included) */
+    get: async (id: string, opts?: RequestOptions) =>
+      (await send<{ lobby: Lobby }>(`${API_V1}/lobbies/${id}`, "GET", undefined, opts))
+        .lobby,
+    /** POST /api/v1/lobbies/{id}/join -> { lobby } */
+    join: async (id: string, input: JoinLobbyInput = {}, opts?: RequestOptions) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/${id}/join`,
+          "POST",
+          input,
+          opts,
+        )
+      ).lobby,
+    /** POST /api/v1/lobbies/{id}/leave -> { lobby } */
+    leave: async (id: string, opts?: RequestOptions) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/${id}/leave`,
+          "POST",
+          undefined,
+          opts,
+        )
+      ).lobby,
+    /** POST /api/v1/lobbies/{id}/lock -> { lobby } (owner only) */
+    lock: async (id: string, opts?: RequestOptions) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/${id}/lock`,
+          "POST",
+          undefined,
+          opts,
+        )
+      ).lobby,
+    /** POST /api/v1/lobbies/{id}/result -> { lobby } */
+    submitResult: async (
+      id: string,
+      input: SubmitResultInput,
+      opts?: RequestOptions,
+    ) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/${id}/result`,
+          "POST",
+          input,
+          opts,
+        )
+      ).lobby,
+    /** POST /api/v1/lobbies/{id}/settle -> { lobby } (owner only) */
+    settle: async (id: string, opts?: RequestOptions) =>
+      (
+        await send<{ lobby: Lobby }>(
+          `${API_V1}/lobbies/${id}/settle`,
+          "POST",
+          undefined,
+          opts,
+        )
+      ).lobby,
+
+    verifications: {
+      /** GET /api/v1/lobbies/{id}/verifications -> { verifications } */
+      list: async (lobbyId: string, opts?: RequestOptions) =>
+        (
+          await send<{ verifications: Verification[] }>(
+            `${API_V1}/lobbies/${lobbyId}/verifications`,
+            "GET",
+            undefined,
+            opts,
+          )
+        ).verifications,
+      /** POST /api/v1/lobbies/{id}/verifications -> { verification } */
+      create: async (
+        lobbyId: string,
+        input: CreateVerificationInput,
+        opts?: RequestOptions,
+      ) =>
+        (
+          await send<{ verification: Verification }>(
+            `${API_V1}/lobbies/${lobbyId}/verifications`,
+            "POST",
+            input,
+            opts,
+          )
+        ).verification,
+    },
+  },
+
+  verifications: {
+    /** POST /api/v1/verifications/{id}/vote -> { verification } */
+    vote: async (id: string, input: VoteInput, opts?: RequestOptions) =>
+      (
+        await send<{ verification: Verification }>(
+          `${API_V1}/verifications/${id}/vote`,
+          "POST",
+          input,
+          opts,
+        )
+      ).verification,
+  },
+};
+
+export type Api = typeof api;

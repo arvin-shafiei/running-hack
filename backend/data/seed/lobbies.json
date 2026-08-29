@@ -1,0 +1,27 @@
+[
+  {
+    "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "challengeId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "name": "Friday Push-up Showdown",
+    "visibility": "public",
+    "joinCode": "",
+    "stakePence": 500,
+    "currency": "GBP",
+    "maxMembers": 4,
+    "status": "open",
+    "members": [
+      {
+        "userId": "11111111-1111-4111-8111-111111111111",
+        "role": "owner",
+        "joinedAt": "2026-08-20T10:00:00Z",
+        "stakeStatus": "paid",
+        "result": null
+      }
+    ],
+    "winnerUserId": "",
+    "createdBy": "11111111-1111-4111-8111-111111111111",
+    "createdAt": "2026-08-20T10:00:00Z",
+    "startsAt": "",
+    "endsAt": ""
+  }
+]

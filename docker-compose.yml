@@ -1,0 +1,56 @@
+# Stakes — local dev / demo stack.
+# Run everything:  docker compose up --build   (or: make up)
+#
+# Notes:
+#  - backend/Dockerfile is owned by the backend (assumed to exist).
+#  - The frontend service is intentionally the simplest thing that works:
+#    a plain node:20-alpine container that installs deps and runs `next dev`
+#    against a bind-mount of ./frontend (hot reload). For a production image
+#    you'd add a frontend/Dockerfile with a multi-stage build instead.
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      # CORS must allow the browser origin the frontend is served from.
+      CORS_ORIGIN: "http://localhost:3000"
+      # Point the JSON store at the mounted volume (independent of the
+      # image's WORKDIR) so data survives container restarts.
+      DATA_DIR: "/data"
+      PORT: "8080"
+    volumes:
+      - backend_data:/data
+    healthcheck:
+      # Assumes an alpine-based image (busybox wget). If the backend image is
+      # scratch/distroless, replace with a tiny Go healthcheck binary.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    image: node:20-alpine
+    working_dir: /app
+    # npm install (not ci) so this works before a package-lock.json exists.
+    command: sh -c "npm install && npm run dev -- --hostname 0.0.0.0"
+    ports:
+      - "3000:3000"
+    environment:
+      # NEXT_PUBLIC_* is read in the user's BROWSER, so it must be the
+      # host-reachable URL (localhost:8080), NOT the compose service name.
+      NEXT_PUBLIC_API_URL: "http://localhost:8080"
+    volumes:
+      - ./frontend:/app
+      # Keep container-installed node_modules out of the host bind mount.
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend_data:

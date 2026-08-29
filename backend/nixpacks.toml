@@ -1,0 +1,9 @@
+# Nixpacks build configuration for Railway.
+[phases.setup]
+nixPkgs = ["go_1_23"]
+
+[phases.build]
+cmds = ["go build -o bin/server ./cmd/server"]
+
+[start]
+cmd = "./bin/server"

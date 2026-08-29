@@ -1,0 +1,442 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   STAKES — Design tokens ("The Timing Board")
+   ----------------------------------------------------------------------------
+   Direction: a stadium / race-timing scoreboard, rendered dark-first. Ink
+   ground, hi-vis athletic lime as the signal-of-action, gold for the pot, and
+   tabular monospace numerals for every figure — precision is where trust lives.
+
+   ARCHITECTURE
+   - Raw palettes live on :root as plain custom properties (no utilities).
+   - Semantic tokens (canvas / surface / ink / brand / success / pot / danger…)
+     are declared dark-first on :root, then overridden under
+     :root[data-theme="light"]. Components ONLY consume semantic tokens, never
+     raw scales and never `dark:` variants — theming is swappable by editing the
+     token block, nothing else.
+   - `@theme inline` binds semantics to Tailwind utilities (bg-canvas, text-ink,
+     border-line, bg-brand, text-pot-text, shadow-md, ease-out, …).
+
+   This file is the single source of truth for tokens. See frontend/DESIGN.md.
+   ========================================================================== */
+
+:root {
+  /* --- Raw palette: cool ink / slate neutrals --------------------------- */
+  --ink-950: #080a0f;
+  --ink-925: #0b0e15;
+  --ink-900: #0f131c;
+  --ink-850: #141a26;
+  --ink-800: #1b2333;
+  --ink-750: #232d40;
+  --ink-700: #2d394f;
+  --ink-600: #3d4c67;
+  --ink-500: #55647e;
+  --ink-450: #6d7d97;
+  --ink-400: #8492ab;
+  --ink-350: #a2afc4;
+  --ink-300: #b9c4d6;
+  --ink-200: #d3dae6;
+  --ink-100: #e7ebf2;
+  --ink-50: #f4f6fa;
+  --ink-0: #ffffff;
+
+  /* --- Raw palette: hi-vis lime (brand / signal) ----------------------- */
+  --lime-200: #ecffb0;
+  --lime-300: #dcff6e;
+  --lime-400: #c8f83f;
+  --lime-500: #b6ef1e;
+  --lime-600: #98cc10;
+  --lime-700: #6d9a0b;
+  --lime-800: #4c6d0d;
+  --lime-900: #34500b;
+
+  /* --- Raw palette: emerald (win / verified / paid) -------------------- */
+  --emerald-300: #6ee7b7;
+  --emerald-400: #34d399;
+  --emerald-500: #10b981;
+  --emerald-600: #059669;
+  --emerald-700: #047857;
+
+  /* --- Raw palette: gold (the pot / money) ----------------------------- */
+  --gold-300: #fcd34d;
+  --gold-400: #fbbf24;
+  --gold-500: #f59e0b;
+  --gold-600: #d97706;
+  --gold-700: #b45309;
+
+  /* --- Raw palette: rose (danger / forfeit / reject) ------------------- */
+  --rose-300: #fda4af;
+  --rose-400: #fb7185;
+  --rose-500: #f43f5e;
+  --rose-600: #e11d48;
+  --rose-700: #be123c;
+
+  /* --- Raw palette: azure (info / neutral status) ---------------------- */
+  --azure-300: #7dd3fc;
+  --azure-400: #38bdf8;
+  --azure-500: #0ea5e9;
+  --azure-600: #0284c7;
+  --azure-700: #0369a1;
+
+  /* ======================================================================
+     SEMANTIC TOKENS — dark-first (the default surface)
+     ====================================================================== */
+
+  /* Surfaces & structure */
+  --canvas: var(--ink-950);
+  --canvas-subtle: var(--ink-925);
+  --surface: var(--ink-900);
+  --surface-2: var(--ink-850);
+  --surface-3: var(--ink-800);
+  --line-subtle: #182031;
+  --line: #232d40;
+  --line-strong: #35435c;
+
+  /* Text */
+  --ink-strong: #f6f9ff;
+  --ink-text: #e2e8f2;
+  --ink-muted: #a2afc4;
+  --ink-subtle: #6d7d97;
+
+  /* Brand — lime */
+  --brand: var(--lime-500);
+  --brand-strong: var(--lime-400);
+  --brand-fg: #0a0d05; /* near-black ink on a lime fill */
+  --brand-text: var(--lime-400); /* interactive text / links on dark */
+  --brand-soft: color-mix(in oklab, var(--lime-500) 15%, transparent);
+
+  /* Success — emerald (win / paid / verified) */
+  --success: var(--emerald-500);
+  --success-fg: #04120c;
+  --success-text: var(--emerald-300);
+  --success-soft: color-mix(in oklab, var(--emerald-500) 16%, transparent);
+
+  /* Pot — gold (money) */
+  --pot: var(--gold-400);
+  --pot-fg: #1a1203;
+  --pot-text: var(--gold-300);
+  --pot-soft: color-mix(in oklab, var(--gold-400) 16%, transparent);
+
+  /* Danger — rose */
+  --danger: var(--rose-500);
+  --danger-fg: #1a0509;
+  --danger-text: var(--rose-300);
+  --danger-soft: color-mix(in oklab, var(--rose-500) 16%, transparent);
+
+  /* Info — azure */
+  --info: var(--azure-400);
+  --info-fg: #04121a;
+  --info-text: var(--azure-300);
+  --info-soft: color-mix(in oklab, var(--azure-400) 16%, transparent);
+
+  /* Focus ring & scrim */
+  --ring: var(--lime-400);
+  --overlay: rgba(4, 6, 11, 0.66);
+
+  /* Elevation — offset + soft blur (never a zero-offset halo) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 6px 18px -6px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 18px 44px -12px rgba(0, 0, 0, 0.68);
+  --shadow-xl: 0 34px 80px -20px rgba(0, 0, 0, 0.74);
+  --shadow-brand: 0 14px 40px -12px color-mix(in oklab, var(--lime-500) 55%, transparent);
+
+  /* Track/lane texture tint (subject-world background material) */
+  --lane: rgba(255, 255, 255, 0.028);
+  --lane-line: rgba(182, 239, 30, 0.06);
+}
+
+/* ==========================================================================
+   SEMANTIC TOKENS — light override
+   ========================================================================== */
+:root[data-theme="light"] {
+  --canvas: #f3f6fb;
+  --canvas-subtle: #e9eef6;
+  --surface: #ffffff;
+  --surface-2: #f6f9fc;
+  --surface-3: #eaf0f8;
+  --line-subtle: #e6ecf4;
+  --line: #d6dfeb;
+  --line-strong: #bcc8da;
+
+  --ink-strong: #050810;
+  --ink-text: #131b2b;
+  --ink-muted: #46536b;
+  --ink-subtle: #6b7891;
+
+  --brand: var(--lime-500);
+  --brand-strong: var(--lime-600);
+  --brand-fg: #0a0d05;
+  --brand-text: var(--lime-900); /* deep olive so links pass AA on white */
+  --brand-soft: color-mix(in oklab, var(--lime-500) 20%, white);
+
+  --success: var(--emerald-600);
+  --success-fg: #ffffff;
+  --success-text: var(--emerald-700);
+  --success-soft: color-mix(in oklab, var(--emerald-500) 16%, white);
+
+  --pot: var(--gold-500);
+  --pot-fg: #1a1203;
+  --pot-text: var(--gold-700);
+  --pot-soft: color-mix(in oklab, var(--gold-400) 22%, white);
+
+  --danger: var(--rose-600);
+  --danger-fg: #ffffff;
+  --danger-text: var(--rose-700);
+  --danger-soft: color-mix(in oklab, var(--rose-500) 14%, white);
+
+  --info: var(--azure-500);
+  --info-fg: #ffffff;
+  --info-text: var(--azure-700);
+  --info-soft: color-mix(in oklab, var(--azure-400) 16%, white);
+
+  --ring: var(--lime-700);
+  --overlay: rgba(12, 20, 34, 0.42);
+
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 8px 22px -8px rgba(16, 24, 40, 0.16);
+  --shadow-lg: 0 20px 48px -16px rgba(16, 24, 40, 0.2);
+  --shadow-xl: 0 36px 80px -24px rgba(16, 24, 40, 0.24);
+  --shadow-brand: 0 16px 40px -14px color-mix(in oklab, var(--lime-500) 60%, transparent);
+
+  --lane: rgba(12, 20, 34, 0.03);
+  --lane-line: rgba(109, 154, 11, 0.09);
+}
+
+/* ==========================================================================
+   TAILWIND THEME — bind semantics to utilities (inline = runtime-swappable)
+   ========================================================================== */
+@theme inline {
+  /* Colors → bg-canvas, text-ink, border-line, bg-brand, text-pot-text, … */
+  --color-canvas: var(--canvas);
+  --color-canvas-subtle: var(--canvas-subtle);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-subtle: var(--line-subtle);
+
+  --color-ink: var(--ink-text);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-text: var(--brand-text);
+  --color-brand-soft: var(--brand-soft);
+
+  --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+
+  --color-pot: var(--pot);
+  --color-pot-fg: var(--pot-fg);
+  --color-pot-text: var(--pot-text);
+  --color-pot-soft: var(--pot-soft);
+
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-text: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+
+  --color-info: var(--info);
+  --color-info-fg: var(--info-fg);
+  --color-info-text: var(--info-text);
+  --color-info-soft: var(--info-soft);
+
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+
+  /* Fonts (self-hosted via next/font in app/layout.tsx) */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: var(--font-archivo), var(--font-inter), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", "SFMono-Regular",
+    Menlo, Consolas, monospace;
+
+  /* Type scale — fluid display sizes for the scoreboard headings */
+  --text-display-sm: clamp(1.75rem, 1.2rem + 2.6vw, 2.75rem);
+  --text-display-sm--line-height: 1.05;
+  --text-display-sm--letter-spacing: -0.02em;
+  --text-display-md: clamp(2.25rem, 1.3rem + 4.4vw, 3.75rem);
+  --text-display-md--line-height: 1.02;
+  --text-display-md--letter-spacing: -0.028em;
+  --text-display-lg: clamp(2.75rem, 1rem + 8vw, 5.5rem);
+  --text-display-lg--line-height: 0.98;
+  --text-display-lg--letter-spacing: -0.032em;
+  --text-display-xl: clamp(3.25rem, 0.5rem + 11vw, 7.5rem);
+  --text-display-xl--line-height: 0.94;
+  --text-display-xl--letter-spacing: -0.036em;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+
+  /* Elevation */
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-brand: var(--shadow-brand);
+
+  /* Motion — exponential ease-out from an already-visible default */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-rise: rise 0.6s var(--ease-out) both;
+  --animate-pulse-ring: pulse-ring 2.4s var(--ease-in-out) infinite;
+}
+
+/* ==========================================================================
+   KEYFRAMES
+   ========================================================================== */
+@keyframes shimmer {
+  0% {
+    background-position: -160% 0;
+  }
+  100% {
+    background-position: 160% 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes pulse-ring {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+}
+
+/* ==========================================================================
+   BASE LAYER
+   ========================================================================== */
+@layer base {
+  /* Default any `border` utility to the semantic line color */
+  *,
+  ::after,
+  ::before {
+    border-color: var(--color-line);
+  }
+
+  :root {
+    color-scheme: dark;
+    --motion-duration-fast: 120ms;
+    --motion-duration-base: 200ms;
+    --motion-duration-slow: 400ms;
+    --motion-duration-slower: 720ms;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Scoreboard numerals: tabular + slashed zero wherever mono is used */
+  .font-mono,
+  [class*="tabular"] {
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--brand) 30%, transparent);
+    color: var(--ink-strong);
+  }
+
+  :where(input, textarea) {
+    caret-color: var(--brand);
+  }
+
+  /* Accessible focus fallback (components refine this) */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  /* Themed scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+    border: 3px solid var(--canvas);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-subtle);
+  }
+}
+
+@layer utilities {
+  /* Running-lane / timing-grid texture, drawn from the subject's world */
+  .bg-lanes {
+    background-image:
+      linear-gradient(var(--lane-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--lane) 1px, transparent 1px);
+    background-size:
+      100% 3.25rem,
+      3.25rem 100%;
+    background-position: center;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,47 @@
+# ---- Data (local JSON "database") ----
+# The JSON store writes here at runtime. Never commit real data.
+backend/data/*.json
+backend/data/**/*.json
+!backend/data/.gitkeep
+!backend/data/seed/*.json
+
+# ---- Env ----
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
+# ---- Go ----
+/backend/bin/
+/backend/tmp/
+*.test
+*.out
+coverage.*
+vendor/
+
+# ---- Node / Next.js ----
+node_modules/
+.next/
+out/
+build/
+dist/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---- Editor / OS ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ---- Misc ----
+*.log
+.cache/
