@@ -34,6 +34,9 @@ import type {
   VoteInput,
   WalletPayload,
   WalletSummary,
+  WellnessGoal,
+  WellnessInsight,
+  WellnessProfile,
   WithdrawInput,
 } from "./types";
 
@@ -486,6 +489,64 @@ export const api = {
           opts,
         )
       ).verification,
+  },
+
+  /**
+   * Wellness — the Healf feedback loop. All private to the caller. `profile`
+   * and `insight` are `null` until the user has data, so the UI can render its
+   * empty state without treating "no data yet" as an error.
+   */
+  wellness: {
+    /** GET /api/v1/wellness -> { profile } */
+    get: async (opts?: RequestOptions) =>
+      (
+        await send<{ profile: WellnessProfile | null }>(
+          `${API_V1}/wellness`,
+          "GET",
+          undefined,
+          opts,
+        )
+      ).profile,
+    /** GET /api/v1/wellness/insight -> { insight } */
+    insight: async (opts?: RequestOptions) =>
+      (
+        await send<{ insight: WellnessInsight | null }>(
+          `${API_V1}/wellness/insight`,
+          "GET",
+          undefined,
+          opts,
+        )
+      ).insight,
+    /** POST /api/v1/wellness/goal -> { profile } */
+    setGoal: async (goal: WellnessGoal, opts?: RequestOptions) =>
+      (
+        await send<{ profile: WellnessProfile }>(
+          `${API_V1}/wellness/goal`,
+          "POST",
+          { goal },
+          opts,
+        )
+      ).profile,
+    /** POST /api/v1/wellness/interventions -> { profile } */
+    addIntervention: async (label: string, opts?: RequestOptions) =>
+      (
+        await send<{ profile: WellnessProfile }>(
+          `${API_V1}/wellness/interventions`,
+          "POST",
+          { label },
+          opts,
+        )
+      ).profile,
+    /** POST /api/v1/wellness/demo -> { profile } (seeds a synthetic history) */
+    generateDemo: async (opts?: RequestOptions) =>
+      (
+        await send<{ profile: WellnessProfile }>(
+          `${API_V1}/wellness/demo`,
+          "POST",
+          undefined,
+          opts,
+        )
+      ).profile,
   },
 };
 

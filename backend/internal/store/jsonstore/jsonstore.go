@@ -20,6 +20,7 @@ type Store struct {
 	verifications *verificationRepo
 	transactions  *transactionRepo
 	bets          *betRepo
+	wellness      *wellnessRepo
 }
 
 // Ensure the adapter satisfies the port at compile time.
@@ -61,6 +62,10 @@ func NewWithSeedDir(dataDir, seedDir string, seed bool) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	wellness, err := newCollection[*domain.WellnessProfile](dataDir, seedDir, "wellness", func(p *domain.WellnessProfile) string { return p.ID }, seed)
+	if err != nil {
+		return nil, err
+	}
 	return &Store{
 		users:         &userRepo{c: users},
 		challenges:    &challengeRepo{c: challenges},
@@ -68,6 +73,7 @@ func NewWithSeedDir(dataDir, seedDir string, seed bool) (*Store, error) {
 		verifications: &verificationRepo{c: verifications},
 		transactions:  &transactionRepo{c: transactions},
 		bets:          &betRepo{c: bets},
+		wellness:      &wellnessRepo{c: wellness},
 	}, nil
 }
 
@@ -77,6 +83,7 @@ func (s *Store) Lobbies() store.LobbyRepo              { return s.lobbies }
 func (s *Store) Verifications() store.VerificationRepo { return s.verifications }
 func (s *Store) Transactions() store.TransactionRepo   { return s.transactions }
 func (s *Store) Bets() store.BetRepo                   { return s.bets }
+func (s *Store) Wellness() store.WellnessRepo          { return s.wellness }
 
 // ---- User ----
 
@@ -169,3 +176,14 @@ func (r *betRepo) ListByLobby(lobbyID string) ([]*domain.Bet, error) {
 func (r *betRepo) ListByUser(userID string) ([]*domain.Bet, error) {
 	return r.c.find(func(b *domain.Bet) bool { return b.BettorUserID == userID })
 }
+
+// ---- Wellness ----
+
+type wellnessRepo struct{ c *collection[*domain.WellnessProfile] }
+
+func (r *wellnessRepo) Create(p *domain.WellnessProfile) error { return r.c.create(p) }
+func (r *wellnessRepo) Get(userID string) (*domain.WellnessProfile, error) {
+	return r.c.get(userID)
+}
+func (r *wellnessRepo) Update(p *domain.WellnessProfile) error      { return r.c.update(p) }
+func (r *wellnessRepo) List() ([]*domain.WellnessProfile, error) { return r.c.list() }

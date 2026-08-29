@@ -386,6 +386,86 @@ export interface VoteInput {
   note?: string;
 }
 
+/* ----------------------------------------------------------- wellness -- */
+
+/**
+ * Healf feedback loop. A user picks a goal, logs the interventions they make,
+ * and streams daily metrics; the backend answers "is this actually working?"
+ * with a signed effect and an honest confidence level — never medical advice.
+ */
+export type WellnessGoal = "cardio_fitness" | "recovery" | "sleep";
+export type MetricSource = "wearable" | "stakes" | "manual";
+export type TrendDirection = "improving" | "worsening" | "flat";
+export type Confidence = "none" | "low" | "moderate" | "high";
+
+/** A dated change to the user's routine — the "action" half of the loop. */
+export interface Intervention {
+  id: string;
+  label: string;
+  /** RFC3339 */
+  startedAt: string;
+}
+
+/** One day's wellness reading, pulled from a wearable, Stakes, or manual entry. */
+export interface MetricPoint {
+  /** YYYY-MM-DD */
+  date: string;
+  restingHr: number;
+  hrv: number;
+  sleepHours: number;
+  activityMinutes: number;
+  source: MetricSource;
+}
+
+/** One user's wellness profile (one per user; id === userId). */
+export interface WellnessProfile {
+  id: string;
+  userId: string;
+  goal: WellnessGoal;
+  interventions: Intervention[];
+  metrics: MetricPoint[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A single point of the primary metric, tagged by side of the intervention. */
+export interface InsightPoint {
+  date: string;
+  value: number;
+  phase: "before" | "after";
+}
+
+/** The computed "is this working?" verdict for the user's primary metric. */
+export interface WellnessInsight {
+  goal: WellnessGoal;
+  /** human label, e.g. "Resting heart rate" */
+  metric: string;
+  /** "restingHr" | "hrv" | "sleepHours" */
+  metricKey: string;
+  unit: string;
+  higherIsBetter: boolean;
+  /** latest intervention label ("" if none logged) */
+  intervention: string;
+  /** RFC3339 ("" if none) */
+  interventionAt: string;
+  beforeMean: number;
+  afterMean: number;
+  beforeDays: number;
+  afterDays: number;
+  /** signed % change, after vs before */
+  deltaPct: number;
+  direction: TrendDirection;
+  confidence: Confidence;
+  /** one-line headline */
+  verdict: string;
+  /** one recommended action */
+  nextStep: string;
+  /** full script for text-to-speech */
+  spoken: string;
+  series: InsightPoint[];
+  disclaimer: string;
+}
+
 /* ------------------------------------------------------- error envelope -- */
 
 /** Error codes returned by the API (ARCHITECTURE.md §6). */

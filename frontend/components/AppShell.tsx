@@ -21,6 +21,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/lobbies", label: "Lobbies" },
   { href: "/challenges", label: "Challenges" },
+  { href: "/loop", label: "Loop" },
   { href: "/verify", label: "Verify" },
 ];
 
