@@ -241,12 +241,7 @@ func (s *LobbyService) Leave(userID, lobbyID string) (*domain.Lobby, error) {
 
 	// Refund a paid stake.
 	if paid {
-		user, uerr := s.store.Users().Get(userID)
-		if uerr != nil {
-			return nil, uerr
-		}
-		user.WalletPence += lobby.StakePence
-		if uerr := s.store.Users().Update(user); uerr != nil {
+		if _, uerr := s.store.Users().AdjustBalance(userID, lobby.StakePence); uerr != nil {
 			return nil, uerr
 		}
 		if terr := s.recordTx(userID, lobby.ID, domain.TxRefund, lobby.StakePence); terr != nil {
@@ -355,6 +350,14 @@ func (s *LobbyService) Settle(userID, lobbyID string) (*domain.Lobby, error) {
 	default:
 		return nil, fmt.Errorf("%w: lobby cannot be settled from status %q", domain.ErrConflict, lobby.Status)
 	}
+	// A lobby that already has a winner has already paid its pot. Statuses are
+	// mutable (a crash or an operator can leave a paid lobby in "settling"), so
+	// the winner field — written in the same step as the payout — is the durable
+	// record of "money already moved". Without this, re-settling pays the pot
+	// and every winning bet a second time out of thin air.
+	if lobby.WinnerUserID != "" {
+		return nil, fmt.Errorf("%w: lobby is already settled", domain.ErrConflict)
+	}
 
 	higherWins := true
 	if ch, cerr := s.store.Challenges().Get(lobby.ChallengeID); cerr == nil {
@@ -366,25 +369,24 @@ func (s *LobbyService) Settle(userID, lobbyID string) (*domain.Lobby, error) {
 		return nil, fmt.Errorf("%w: no results submitted; cannot settle", domain.ErrBadRequest)
 	}
 
+	// Claim the settlement BEFORE moving any money: the winner stamp is what
+	// makes a concurrent or retried Settle bail out above, so it must be durable
+	// first. A failure after this point leaves the pot uncredited but nothing
+	// double-paid, which the ledger can reconcile; the reverse mints money.
 	pot := lobby.PotPence()
+	lobby.WinnerUserID = winner.UserID
+	lobby.Status = domain.LobbySettled
+	if err := s.store.Lobbies().Update(lobby); err != nil {
+		return nil, err
+	}
+
 	if pot > 0 {
-		wu, uerr := s.store.Users().Get(winner.UserID)
-		if uerr != nil {
-			return nil, uerr
-		}
-		wu.WalletPence += pot
-		if uerr := s.store.Users().Update(wu); uerr != nil {
+		if _, uerr := s.store.Users().AdjustBalance(winner.UserID, pot); uerr != nil {
 			return nil, uerr
 		}
 		if terr := s.recordTx(winner.UserID, lobby.ID, domain.TxPayout, pot); terr != nil {
 			return nil, terr
 		}
-	}
-
-	lobby.WinnerUserID = winner.UserID
-	lobby.Status = domain.LobbySettled
-	if err := s.store.Lobbies().Update(lobby); err != nil {
-		return nil, err
 	}
 
 	// Spectator bets resolve against the same winner, in the same call, so the
@@ -435,10 +437,10 @@ func (s *LobbyService) requireOwnerOrAdmin(userID string, lobby *domain.Lobby) e
 	return fmt.Errorf("%w: only the lobby owner or an admin may perform this action", domain.ErrForbidden)
 }
 
-// debitStake deducts one stake from user and writes a stake ledger entry.
+// debitStake deducts one stake from user and writes a stake ledger entry. The
+// funds check is atomic with the debit inside AdjustBalance.
 func (s *LobbyService) debitStake(user *domain.User, lobby *domain.Lobby) error {
-	user.WalletPence -= lobby.StakePence
-	if err := s.store.Users().Update(user); err != nil {
+	if _, err := s.store.Users().AdjustBalance(user.ID, -lobby.StakePence); err != nil {
 		return err
 	}
 	return s.recordTx(user.ID, lobby.ID, domain.TxStake, -lobby.StakePence)

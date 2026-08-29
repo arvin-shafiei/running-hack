@@ -41,7 +41,7 @@ function NewLobbyForm() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [challengeId, setChallengeId] = useState("");
-  const [name, setName] = useState("");
+  const [typedName, setTypedName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
   const [stake, setStake] = useState("500");
   const [visibility, setVisibility] = useState<LobbyVisibility>("public");
@@ -75,7 +75,11 @@ function NewLobbyForm() {
   };
 
   useEffect(() => {
+    // Fetch-on-mount: the loader resets to its pending state before the request
+    // resolves. That synchronous reset is intended, not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (status === "authenticated") loadChallenges();
+    // `loadChallenges` is redefined every render; `status` is the real trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
@@ -84,10 +88,9 @@ function NewLobbyForm() {
     [challenges, challengeId],
   );
 
-  // Keep the name in sync with the picked challenge until the user edits it.
-  useEffect(() => {
-    if (!nameEdited && selected) setName(`${selected.title}`);
-  }, [selected, nameEdited]);
+  // The name tracks the picked challenge until the user edits it, so it is
+  // derived during render rather than synced through an effect.
+  const name = nameEdited ? typedName : (selected?.title ?? "");
 
   const stakePence = Math.round(Number(stake)) || 0;
   const walletPence = user?.walletPence ?? 0;
@@ -224,7 +227,7 @@ function NewLobbyForm() {
                 value={name}
                 placeholder="e.g. Sunday Mile Showdown"
                 onChange={(e) => {
-                  setName(e.target.value);
+                  setTypedName(e.target.value);
                   setNameEdited(true);
                 }}
                 invalid={Boolean(fieldErrors.name)}

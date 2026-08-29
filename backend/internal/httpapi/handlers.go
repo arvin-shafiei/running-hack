@@ -36,6 +36,23 @@ func viewUser(u *domain.User) *publicUser {
 	}
 }
 
+// nameCard is the anonymous-safe projection of a user: just enough to label a
+// competitor on a public board (id, display name, avatar). It deliberately
+// omits email, wallet balance, roles and createdAt — those are private and are
+// only served to an authenticated caller via viewUser.
+type nameCard struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
+func viewUserNameCard(u *domain.User) *nameCard {
+	if u == nil {
+		return nil
+	}
+	return &nameCard{ID: u.ID, DisplayName: u.DisplayName, AvatarURL: u.AvatarURL}
+}
+
 // lobbyView embeds a Lobby and adds the derived potPence field so lobby
 // responses carry the pot inline (ARCHITECTURE.md §6).
 type lobbyView struct {
@@ -105,10 +122,18 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 
 // ---- Users ----
 
+// getUser serves a user profile. The route is intentionally unauthenticated so
+// public boards (the lobby room, the odds book) can label their competitors for
+// signed-out spectators — but anonymous callers only ever receive the
+// name/avatar card. Email, wallet balance and roles still require a session.
 func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
 	user, err := s.users.Get(r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if CurrentUser(r.Context()) == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"user": viewUserNameCard(user)})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(user)})

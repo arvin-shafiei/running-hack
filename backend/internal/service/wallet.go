@@ -41,12 +41,9 @@ func (s *WalletService) Deposit(userID string, amountPence int, card CardInput) 
 	if amountPence <= 0 {
 		return nil, nil, fmt.Errorf("%w: amountPence must be greater than zero", domain.ErrBadRequest)
 	}
-	user, err := s.store.Users().Get(userID)
+	// Atomic credit: the read-modify-write happens under the store's lock.
+	user, err := s.store.Users().AdjustBalance(userID, amountPence)
 	if err != nil {
-		return nil, nil, err
-	}
-	user.WalletPence += amountPence
-	if err := s.store.Users().Update(user); err != nil {
 		return nil, nil, err
 	}
 	tx := &domain.Transaction{
@@ -75,15 +72,10 @@ func (s *WalletService) Withdraw(userID string, amountPence int) (*domain.User, 
 	if amountPence <= 0 {
 		return nil, nil, fmt.Errorf("%w: amountPence must be greater than zero", domain.ErrBadRequest)
 	}
-	user, err := s.store.Users().Get(userID)
+	// The overdraft check lives inside AdjustBalance so it is atomic with the
+	// debit; checking the balance here first would reintroduce the race.
+	user, err := s.store.Users().AdjustBalance(userID, -amountPence)
 	if err != nil {
-		return nil, nil, err
-	}
-	if amountPence > user.WalletPence {
-		return nil, nil, fmt.Errorf("%w: amount exceeds wallet balance", domain.ErrBadRequest)
-	}
-	user.WalletPence -= amountPence
-	if err := s.store.Users().Update(user); err != nil {
 		return nil, nil, err
 	}
 	tx := &domain.Transaction{

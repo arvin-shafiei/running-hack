@@ -110,10 +110,9 @@ export function Countdown({
   const urgent = remaining !== null && !expired && remaining <= urgentAtMs;
   const activeTone = expired || urgent ? "danger" : tone;
 
-  const display =
-    remaining === null
-      ? formatCountdown(Math.max(targetMs - Date.now(), 0))
-      : formatCountdown(remaining);
+  // Before the first client tick we cannot read the clock during render without
+  // breaking purity (and hydration), so hold the dashes until the effect lands.
+  const display = remaining === null ? "--:--" : formatCountdown(remaining);
 
   return (
     <div className={cn("flex flex-col gap-1", className)} {...props}>

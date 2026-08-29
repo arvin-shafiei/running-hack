@@ -164,10 +164,14 @@ export default function PoseStudio({
   const [lastRep, setLastRep] = useState(0);
   const reducedMotion = useReducedMotion();
 
-  // Latest callbacks in refs: the tracker subscription is created once per run,
-  // and must not be torn down because a parent re-rendered.
+  // The tracker subscription is created once per run and must not be torn down
+  // because a parent re-rendered, so it reads the latest `onPartial` through a
+  // ref. `useEffectEvent` cannot be used instead: it may only be called from an
+  // effect, and this fires from a tracker callback.
   const onPartialRef = useRef(onPartial);
-  onPartialRef.current = onPartial;
+  useEffect(() => {
+    onPartialRef.current = onPartial;
+  }, [onPartial]);
   /** Latest coaching detail, merged into each partial as it is emitted. */
   const detailRef = useRef<Partial<LivePartial>>({});
 
@@ -200,7 +204,9 @@ export default function PoseStudio({
     };
   }, [stopStream]);
 
-  const useWebcam = useCallback(async () => {
+  // Not a hook — an event handler. Must not be named `use*` or the hooks lint
+  // rules treat it as one.
+  const selectWebcam = useCallback(async () => {
     setFault(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setFault(
@@ -379,6 +385,9 @@ export default function PoseStudio({
   const loadingModel = counting && (status === "loading-model" || status === "idle");
   const faultCopy = fault ? FAULT_COPY[fault.kind] : null;
   const qualityMsg = counting ? QUALITY_COPY[quality] : undefined;
+  // Only every 5th rep reaches the live region, so the announcement rate stays
+  // readable no matter how fast the set is going.
+  const announcedRep = lastRep - (lastRep % 5);
 
   const retryFault = useCallback(() => {
     if (!fault) return;
@@ -388,8 +397,8 @@ export default function PoseStudio({
       return;
     }
     setFault(null);
-    void useWebcam();
-  }, [fault, startCounting, useWebcam]);
+    void selectWebcam();
+  }, [fault, startCounting, selectWebcam]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -399,7 +408,7 @@ export default function PoseStudio({
           <Button
             variant={source === "webcam" ? "primary" : "outline"}
             size="sm"
-            onClick={useWebcam}
+            onClick={selectWebcam}
           >
             Use webcam
           </Button>
@@ -435,18 +444,31 @@ export default function PoseStudio({
           playsInline
           muted
           controls={source === "upload" && !running}
+          aria-label={
+            source === "webcam"
+              ? "Live camera view of you performing the exercise"
+              : "Uploaded video clip of the exercise"
+          }
           className="block h-auto w-full"
           // Selfie view reads as a mirror; an uploaded clip must not be flipped.
           style={source === "webcam" ? { transform: "scaleX(-1)" } : undefined}
         />
+        {/* Purely decorative: the skeleton overlay restates what the video and
+            the rep counter already convey. */}
         <canvas
           ref={canvasRef}
+          aria-hidden
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
 
-        {/* Rep counter HUD */}
+        {/* Rep counter HUD. Hidden from AT: every rep would fire an
+            announcement and drown out the coaching messages. The milestone
+            region below carries the count instead. */}
         {counting && (
-          <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-3 flex items-center gap-2"
+          >
             <span
               className={
                 "rounded-md bg-overlay/70 px-3 py-1.5 font-mono text-3xl font-bold tabular-nums text-brand backdrop-blur-sm transition-transform " +
@@ -455,10 +477,21 @@ export default function PoseStudio({
             >
               {lastRep}
             </span>
-            <span className="rounded-md bg-overlay/70 px-2 py-1 text-xs uppercase tracking-wider text-ink-muted backdrop-blur-sm">
+            {/* Pinned light-on-dark: this sits on the video, which is dark in
+                both themes, so the theme-flipping ink tokens would drop to
+                ~2.6:1 in light mode. */}
+            <span className="rounded-md bg-black/60 px-2 py-1 text-xs uppercase tracking-wider text-white/80 backdrop-blur-sm">
               {unit}
             </span>
           </div>
+        )}
+
+        {/* Screen-reader count, announced every 5th rep so a long set does not
+            become a stream of interruptions. */}
+        {counting && (
+          <span className="sr-only" role="status" aria-live="polite">
+            {announcedRep > 0 ? `${announcedRep} ${unit}` : ""}
+          </span>
         )}
 
         {/* Rep flash ring */}
@@ -473,7 +506,8 @@ export default function PoseStudio({
         {qualityMsg && (
           <div
             role="status"
-            className="absolute inset-x-3 bottom-3 rounded-md bg-overlay/85 px-3 py-2 text-center text-sm text-ink backdrop-blur-sm"
+            // Over the video, so pinned light-on-dark in both themes.
+            className="absolute inset-x-3 bottom-3 rounded-md bg-black/75 px-3 py-2 text-center text-sm text-white backdrop-blur-sm"
           >
             {qualityMsg}
           </div>

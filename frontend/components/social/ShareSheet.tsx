@@ -24,6 +24,11 @@ export interface ShareSheetProps {
   lobby: Lobby;
   /** Challenge title, folded into the share message when known. */
   challengeTitle?: string;
+  /**
+   * Render without the surrounding Card. Set this when the sheet is already
+   * inside a surface (e.g. a Dialog panel) — nesting cards is not allowed.
+   */
+  bare?: boolean;
   className?: string;
 }
 
@@ -38,6 +43,7 @@ function subscribeNever(): () => void {
 export function ShareSheet({
   lobby,
   challengeTitle,
+  bare = false,
   className,
 }: ShareSheetProps) {
   const [linkState, copyLink] = useCopy();
@@ -79,8 +85,14 @@ export function ShareSheet({
   const mailto = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${shareText}\n\n${url}`)}`;
   const sms = `sms:?&body=${encodeURIComponent(`${shareText} ${url}`)}`;
 
+  const Container = bare ? "div" : Card;
+  const containerProps = bare ? {} : ({ padding: "md" } as const);
+
   return (
-    <Card padding="md" className={cn("flex flex-col gap-4", className)}>
+    <Container
+      {...containerProps}
+      className={cn("flex flex-col gap-4", className)}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <CardTitle as="h3" className="flex items-center gap-2">
@@ -176,6 +188,6 @@ export function ShareSheet({
           Text
         </Button>
       </div>
-    </Card>
+    </Container>
   );
 }

@@ -150,6 +150,10 @@ export function Leaderboard({
   }, [signature, higherWins]);
 
   const posted = rows.filter((r) => r.rank !== null).length;
+  const leaderRow = rows.find((r) => r.rank === 1);
+  const leaderName = leaderRow
+    ? displayNameFor(users, leaderRow.member.userId)
+    : null;
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
@@ -164,6 +168,14 @@ export function Leaderboard({
           {posted}/{members.length} posted
         </span>
       </div>
+
+      {/* The board reorders on every result. Announcing each row would be a
+          flood, so only the current leader is spoken. */}
+      {live && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {leaderName ? `${leaderName} leads` : ""}
+        </span>
+      )}
 
       <ol className="flex flex-col gap-1.5">
         {rows.map((row) => {
@@ -217,9 +229,9 @@ export function Leaderboard({
                     {name}
                   </span>
                   {isYou && (
-                    <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-brand-text">
+                    <Badge variant="brand" size="sm">
                       You
-                    </span>
+                    </Badge>
                   )}
                   {isWinner && (
                     <Badge variant="success" size="sm">

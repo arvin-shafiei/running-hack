@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { formatMoney } from "@/lib/utils";
 import type { Bet, BetPool, Lobby, User } from "@/lib/types";
 import {
   Avatar,
@@ -289,6 +290,14 @@ export function BettingBoard({
 
       {actionError && <ErrorBanner message={actionError} className="mt-3" />}
 
+      {/* Odds move on every bet anyone places. Per-runner announcements would
+          be unusable, so only the pool total and bet count are spoken. */}
+      <span className="sr-only" role="status" aria-live="polite">
+        {bettingOpen && pool
+          ? `Side pool ${formatMoney(pool.totalPence, { compact: true })} from ${pool.betCount} bet${pool.betCount === 1 ? "" : "s"}`
+          : ""}
+      </span>
+
       {/* Pool + pot */}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <PotMeter
@@ -445,10 +454,15 @@ export function BettingBoard({
                         {formatOddsBps(row.runner.oddsBps)}
                       </span>
                     ) : (
+                      // aria-live off per row: one bet moves every runner's
+                      // odds at once, and N live regions firing together is
+                      // unusable. The pool summary region speaks instead; the
+                      // pill's aria-label still reads on browse.
                       <OddsPill
                         probability={row.probability}
                         format="decimal"
                         size="sm"
+                        aria-live="off"
                       />
                     )}
 
@@ -492,9 +506,14 @@ export function BettingBoard({
         </p>
       )}
       {bettingOpen && !viewer && (
-        <p className="mt-3 text-xs text-ink-subtle">
-          Sign in to back a runner.
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2 px-3.5 py-3">
+          <p className="text-xs leading-relaxed text-ink-subtle">
+            The odds above are live and public. Sign in to back a runner.
+          </p>
+          <Button href="/onboarding" size="sm" variant="outline">
+            Sign in to bet
+          </Button>
+        </div>
       )}
       {!bettingOpen && !isSettled && (
         <p className="mt-3 text-xs text-ink-subtle">

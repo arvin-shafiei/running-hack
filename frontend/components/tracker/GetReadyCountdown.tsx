@@ -34,12 +34,20 @@ export default function GetReadyCountdown({
 }: GetReadyCountdownProps) {
   const [n, setN] = useState(from);
   // Keep the callback in a ref so restarting the interval isn't tied to an
-  // unstable parent function identity.
+  // unstable parent function identity. Assigned in an effect, never in render.
   const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  useEffect(() => {
+    doneRef.current = onDone;
+  }, [onDone]);
+
+  // `from` is the initial state; a later change restarts the count below.
+  const startedFrom = useRef(from);
 
   useEffect(() => {
-    setN(from);
+    if (startedFrom.current !== from) {
+      startedFrom.current = from;
+      setN(from);
+    }
     const id = setInterval(() => {
       setN((prev) => {
         if (prev <= 1) {
@@ -55,13 +63,15 @@ export default function GetReadyCountdown({
 
   return (
     <div
-      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-overlay/80 backdrop-blur-sm"
+      // Overlays the video stage, which is dark in both themes — pinned
+      // light-on-dark so the copy does not go dark-on-dark in light mode.
+      className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/70 backdrop-blur-sm"
       role="status"
       aria-live="assertive"
       aria-label={n > 0 ? `Starting in ${n}` : "Go"}
     >
       {hint && (
-        <p className="max-w-xs px-4 text-center text-sm font-medium text-ink">
+        <p className="max-w-xs px-4 text-center text-sm font-medium text-white">
           {hint}
         </p>
       )}

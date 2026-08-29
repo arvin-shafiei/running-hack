@@ -91,7 +91,7 @@ export default function TrackPage() {
             aria-pressed={mode === m.id}
             onClick={() => setMode(m.id)}
             className={
-              "inline-flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors sm:flex-none " +
+              "inline-flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:flex-none " +
               (mode === m.id
                 ? "bg-surface text-ink-strong shadow-sm [&>svg]:text-brand-text"
                 : "text-ink-muted hover:text-ink") +

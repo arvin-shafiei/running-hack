@@ -184,6 +184,7 @@ function CalloutForm({
       >
         <div className="flex flex-col gap-4">
           <ShareSheet
+            bare
             lobby={created}
             challengeTitle={selectedChallenge?.title}
           />
@@ -235,7 +236,7 @@ function CalloutForm({
                       onClick={() => setTarget(rival.userId)}
                       aria-pressed={selected}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                        "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
                         selected
                           ? "border-brand bg-brand-soft"
                           : "border-line bg-surface-2 hover:border-line-strong",
@@ -318,8 +319,9 @@ function CalloutForm({
               key={preset}
               type="button"
               onClick={() => setStake(String(preset))}
+              aria-pressed={stakePence === preset}
               className={cn(
-                "rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors",
+                "rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
                 stakePence === preset
                   ? "border-brand bg-brand-soft text-brand-text"
                   : "border-line bg-surface-2 text-ink-muted hover:border-line-strong",

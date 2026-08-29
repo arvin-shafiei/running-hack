@@ -110,27 +110,32 @@ export function BetSlip({
         </span>
       </div>
 
-      {/* Quick chips */}
+      {/* Quick chips — Button carries the focus ring and disabled semantics;
+          only the pill radius is local. */}
       <div className="mt-3 flex flex-wrap gap-2">
         {STAKE_CHIPS_PENCE.map((chip) => (
-          <button
+          <Button
             key={chip}
             type="button"
+            variant="outline"
+            size="sm"
             disabled={chip > walletPence}
             onClick={() => setRaw(penceToInput(chip))}
-            className="inline-flex h-8 items-center rounded-full border border-line-strong bg-surface-2 px-3 font-mono text-xs font-semibold tabular-nums text-ink transition-colors hover:border-brand hover:text-brand-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:text-ink"
+            className="rounded-full"
           >
-            <Money pence={chip} compact />
-          </button>
+            <Money pence={chip} compact weight="semibold" />
+          </Button>
         ))}
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           disabled={noFunds}
           onClick={() => setRaw(penceToInput(walletPence))}
-          className="inline-flex h-8 items-center rounded-full border border-line-strong bg-surface-2 px-3 text-xs font-semibold uppercase tracking-wide text-ink transition-colors hover:border-brand hover:text-brand-text disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-full uppercase tracking-wide"
         >
           Max
-        </button>
+        </Button>
       </div>
 
       {/* Stepper */}

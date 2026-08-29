@@ -83,6 +83,8 @@ export default function ProfilePage() {
   useEffect(() => {
     if (status !== "authenticated") return;
     let cancelled = false;
+    // Entering the loading state on mount is the intended behaviour here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setLoadError(null);
     walletApi
@@ -238,7 +240,7 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setFlash(null)}
-            className="ml-auto text-xs font-medium text-success-text/80 hover:text-success-text"
+            className="ml-auto rounded-sm text-xs font-medium text-success-text/80 outline-none hover:text-success-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Dismiss
           </button>

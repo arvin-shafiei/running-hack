@@ -19,22 +19,30 @@ export function useUsers(
   const [users, setUsers] = useState<Record<string, User>>(() =>
     seed ? { [seed.id]: seed } : {},
   );
-  const usersRef = useRef(users);
-  usersRef.current = users;
   const inFlight = useRef<Set<string>>(new Set());
+  // Ids already resolved (or known-missing). Written only from effects, so it
+  // never counts as a render-time ref access.
+  const resolvedRef = useRef<Set<string>>(new Set(seed ? [seed.id] : []));
 
   const unique = Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
   const key = unique.slice().sort().join(",");
 
   // Keep the seed fresh if it changes identity (e.g. after a wallet refresh).
+  // The initial seed is already in state, so only a genuine change writes here.
+  const seededRef = useRef(seed);
   useEffect(() => {
-    if (!seed) return;
+    if (!seed || seededRef.current === seed) return;
+    seededRef.current = seed;
+    resolvedRef.current.add(seed.id);
     setUsers((prev) => ({ ...prev, [seed.id]: seed }));
   }, [seed]);
 
   useEffect(() => {
-    const missing = unique.filter(
-      (id) => !usersRef.current[id] && !inFlight.current.has(id),
+    // `key` is the sorted id set; re-deriving the list here keeps the effect
+    // free of render-time reads.
+    const wanted = key ? key.split(",") : [];
+    const missing = wanted.filter(
+      (id) => !resolvedRef.current.has(id) && !inFlight.current.has(id),
     );
     if (missing.length === 0) return;
 
@@ -52,6 +60,7 @@ export function useUsers(
     ).then((entries) => {
       missing.forEach((id) => inFlight.current.delete(id));
       if (cancelled) return;
+      for (const [id, user] of entries) if (user) resolvedRef.current.add(id);
       setUsers((prev) => {
         const next = { ...prev };
         for (const [id, user] of entries) if (user) next[id] = user;
@@ -62,8 +71,6 @@ export function useUsers(
     return () => {
       cancelled = true;
     };
-    // `key` captures the set of ids; usersRef reads the latest map safely.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   return users;

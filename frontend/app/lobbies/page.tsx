@@ -20,7 +20,6 @@ import {
   ErrorState,
   PageContainer,
   PageHeader,
-  SignInGate,
 } from "@/components/lobby/ui";
 
 type Density = "board" | "grid";
@@ -70,8 +69,14 @@ export default function LobbiesBrowsePage() {
     }
   }, []);
 
+  // The lobby list is public data — load it for everyone. Waiting for a session
+  // here is what previously left signed-out visitors on a sign-in wall.
   useEffect(() => {
-    if (status === "authenticated") void load();
+    if (status === "loading") return;
+    // Fetch-on-mount: `load` resets to its pending state before awaiting. That
+    // synchronous reset is the intended behaviour, not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
   }, [status, load]);
 
   const sorted = useMemo(
@@ -130,22 +135,15 @@ export default function LobbiesBrowsePage() {
     );
   }
 
-  if (status === "anonymous") {
-    return (
-      <PageContainer>
-        <PageHeader
-          eyebrow="Lobbies"
-          title="Open public lobbies"
-          description="Drop into a public challenge or start your own. Every seat stakes the same buy-in."
-        />
-        <div className="mt-10">
-          <SignInGate description="Sign in to browse open lobbies, drop into a random one, or start your own." />
-        </div>
-      </PageContainer>
-    );
-  }
+  const isAnonymous = status !== "authenticated";
 
-  const actions = (
+  // Reading the board is public; only the actions that create or join a lobby
+  // need a session, so those swap for a sign-in route rather than gating the page.
+  const actions = isAnonymous ? (
+    <Button href="/onboarding" variant="primary" iconRight={<IconArrowRight />}>
+      Sign in to join
+    </Button>
+  ) : (
     <>
       <Button
         variant="primary"
@@ -242,8 +240,13 @@ export default function LobbiesBrowsePage() {
               title="No open lobbies yet"
               description="Be the first to set a challenge and put a pot on the line. Others can then match in."
               action={
-                <Button href="/lobbies/new" iconRight={<IconArrowRight />}>
-                  Create the first lobby
+                <Button
+                  href={isAnonymous ? "/onboarding" : "/lobbies/new"}
+                  iconRight={<IconArrowRight />}
+                >
+                  {isAnonymous
+                    ? "Sign in to start a lobby"
+                    : "Create the first lobby"}
                 </Button>
               }
               secondaryAction={

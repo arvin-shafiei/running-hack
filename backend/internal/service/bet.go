@@ -58,19 +58,18 @@ func (s *BetService) Place(userID, lobbyID string, in PlaceBetInput) (*domain.Be
 	if lobby.Member(in.OnUserID) == nil {
 		return nil, fmt.Errorf("%w: onUserId is not a competitor in this lobby", domain.ErrBadRequest)
 	}
-	bettor, err := s.store.Users().Get(userID)
-	if err != nil {
+	if _, err := s.store.Users().Get(userID); err != nil {
 		return nil, err
-	}
-	if bettor.WalletPence < in.AmountPence {
-		return nil, fmt.Errorf("%w: insufficient wallet balance to bet", domain.ErrBadRequest)
 	}
 
 	// Validation is complete, so the wallet debit is safe to commit first: a
 	// failure after this point leaves money debited but no bet, which is
 	// recoverable from the ledger, whereas the reverse would mint free stake.
-	bettor.WalletPence -= in.AmountPence
-	if err := s.store.Users().Update(bettor); err != nil {
+	//
+	// The funds check is INSIDE AdjustBalance and therefore atomic with the
+	// debit. Checking the balance separately first would let two concurrent
+	// requests both observe the same pre-debit balance and both succeed.
+	if _, err := s.store.Users().AdjustBalance(userID, -in.AmountPence); err != nil {
 		return nil, err
 	}
 	if err := s.recordTx(userID, lobbyID, domain.TxBet, -in.AmountPence); err != nil {
@@ -234,10 +233,13 @@ func (s *BetService) SettleLobby(lobbyID, winnerUserID string) error {
 		b.OddsBps = oddsBps
 		b.PayoutPence = payouts[i]
 		b.SettledAt = now
-		if err := s.credit(b.BettorUserID, lobbyID, domain.TxBetPayout, payouts[i]); err != nil {
+		// Mark the bet resolved BEFORE crediting. Only bets still in "open" reach
+		// this loop, so the status write is the claim on the payout: if crediting
+		// then fails, a retry skips this bet rather than paying it twice.
+		if err := s.store.Bets().Update(b); err != nil {
 			return err
 		}
-		if err := s.store.Bets().Update(b); err != nil {
+		if err := s.credit(b.BettorUserID, lobbyID, domain.TxBetPayout, payouts[i]); err != nil {
 			return err
 		}
 	}
@@ -372,16 +374,22 @@ func allocateLargestRemainder(total int, weights []int) []int {
 	return out
 }
 
-// refund voids a bet and returns its stake to the bettor's wallet.
+// refund voids a bet and returns its stake to the bettor's wallet. Only an open
+// bet can be refunded; voiding first makes the status write the claim on the
+// refund, so a failure mid-way cannot be replayed into a second payout.
 func (s *BetService) refund(bet *domain.Bet) error {
-	if err := s.credit(bet.BettorUserID, bet.LobbyID, domain.TxRefund, bet.AmountPence); err != nil {
-		return err
+	if !bet.IsOpen() {
+		return fmt.Errorf("%w: bet is already resolved", domain.ErrConflict)
 	}
+	amount := bet.AmountPence
 	bet.Status = domain.BetVoid
 	bet.OddsBps = domain.OddsScale // a void returns the stake: 1.00x
-	bet.PayoutPence = bet.AmountPence
+	bet.PayoutPence = amount
 	bet.SettledAt = s.now()
-	return s.store.Bets().Update(bet)
+	if err := s.store.Bets().Update(bet); err != nil {
+		return err
+	}
+	return s.credit(bet.BettorUserID, bet.LobbyID, domain.TxRefund, amount)
 }
 
 // credit adds amountPence to a wallet and writes the matching ledger entry.
@@ -389,12 +397,7 @@ func (s *BetService) credit(userID, lobbyID, typ string, amountPence int) error 
 	if amountPence <= 0 {
 		return nil
 	}
-	user, err := s.store.Users().Get(userID)
-	if err != nil {
-		return err
-	}
-	user.WalletPence += amountPence
-	if err := s.store.Users().Update(user); err != nil {
+	if _, err := s.store.Users().AdjustBalance(userID, amountPence); err != nil {
 		return err
 	}
 	return s.recordTx(userID, lobbyID, typ, amountPence)

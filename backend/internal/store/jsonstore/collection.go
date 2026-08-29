@@ -145,6 +145,37 @@ func (c *collection[T]) update(item T) error {
 	return domain.ErrNotFound
 }
 
+// mutate applies fn to the stored item with the given id while holding the
+// write lock, then persists it. This is the only way to perform a
+// read-modify-write without a TOCTOU window: fn observes the committed state
+// and its result is written before any other caller can read. If fn returns an
+// error, nothing is persisted. Returns a clone of the mutated item.
+func (c *collection[T]) mutate(id string, fn func(T) error) (T, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var zero T
+	for i, it := range c.items {
+		if c.idOf(it) != id {
+			continue
+		}
+		// Operate on a clone so a failed fn cannot leave partial mutations
+		// behind on the stored item.
+		working, err := clone(it)
+		if err != nil {
+			return zero, err
+		}
+		if err := fn(working); err != nil {
+			return zero, err
+		}
+		c.items[i] = working
+		if err := c.persistLocked(); err != nil {
+			return zero, err
+		}
+		return clone(working)
+	}
+	return zero, domain.ErrNotFound
+}
+
 // find returns clones of every item matching pred (never nil).
 func (c *collection[T]) find(pred func(T) bool) ([]T, error) {
 	c.mu.RLock()

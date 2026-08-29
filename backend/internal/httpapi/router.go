@@ -55,8 +55,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.login)
 	mux.HandleFunc("GET /api/v1/auth/me", requireAuth(s.me))
 
-	// Users.
-	mux.HandleFunc("GET /api/v1/users/{id}", requireAuth(s.getUser))
+	// Users. The profile read is unauthenticated so public boards can label
+	// competitors for signed-out spectators; the handler narrows the response to
+	// a name/avatar card when there is no session (see getUser).
+	mux.HandleFunc("GET /api/v1/users/{id}", s.getUser)
 	mux.HandleFunc("GET /api/v1/users/{id}/transactions", requireAuth(s.getUserTransactions))
 
 	// Wallet.

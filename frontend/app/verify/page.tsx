@@ -76,7 +76,11 @@ function VerifyCenter() {
   };
 
   useEffect(() => {
+    // Fetch-on-mount: the loader resets to its pending state before the request
+    // resolves. That synchronous reset is intended, not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (sessionStatus === "authenticated") loadLobbies();
+    // `loadLobbies` is redefined every render; `sessionStatus` is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionStatus]);
 
@@ -108,8 +112,10 @@ function VerifyCenter() {
   };
 
   useEffect(() => {
+    // Fetch-on-select: `loadDetail` clears the previous lobby's data before the
+    // new request resolves. That synchronous reset is intended.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (sessionStatus === "authenticated") loadDetail(selectedId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, sessionStatus]);
 
   const onSelect = (nextId: string) => {

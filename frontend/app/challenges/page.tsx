@@ -13,7 +13,12 @@ import type {
 import { Button, Card, Skeleton } from "@/components/ui";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconCheck, IconPlus, IconTarget } from "@/components/ui/icons";
+import {
+  IconArrowRight,
+  IconCheck,
+  IconPlus,
+  IconTarget,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import {
   challengeTypeLabel,
@@ -24,7 +29,6 @@ import {
   ErrorState,
   PageContainer,
   PageHeader,
-  SignInGate,
 } from "@/components/lobby/ui";
 import { Reveal } from "@/components/motion";
 import { ChallengeCard } from "./ChallengeCard";
@@ -84,9 +88,14 @@ export default function ChallengesPage() {
       );
   };
 
+  // The challenge library is public — load it for everyone, including the card
+  // artwork, rather than hiding it behind the session.
   useEffect(() => {
-    if (status === "authenticated") load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (status === "loading") return;
+    // Fetch-on-mount: `load` resets to its pending state before the request
+    // resolves. That synchronous reset is intended, not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
   }, [status]);
 
   const onTypeChange = (next: ChallengeType) => {
@@ -141,20 +150,7 @@ export default function ChallengesPage() {
     );
   }
 
-  if (status === "anonymous") {
-    return (
-      <PageContainer>
-        <PageHeader
-          eyebrow="Challenges"
-          title="Challenge library"
-          description="The activities lobbies compete on — each with a unit and a win rule."
-        />
-        <div className="mt-10">
-          <SignInGate description="Sign in to browse challenge definitions and add your own." />
-        </div>
-      </PageContainer>
-    );
-  }
+  const isAnonymous = status !== "authenticated";
 
   return (
     <PageContainer>
@@ -201,7 +197,7 @@ export default function ChallengesPage() {
           )}
         </div>
 
-        {/* Create form */}
+        {/* Create form — reading the library is public, authoring is not. */}
         <div>
           <Card padding="lg" className="flex flex-col gap-5 lg:sticky lg:top-24">
             <div>
@@ -212,6 +208,19 @@ export default function ChallengesPage() {
                 Define an activity for lobbies to compete on.
               </p>
             </div>
+
+            {isAnonymous ? (
+              <>
+                <p className="text-sm text-ink-muted">
+                  Anyone can browse the library. Sign in to add your own
+                  challenge and start a lobby on it.
+                </p>
+                <Button href="/onboarding" fullWidth iconRight={<IconArrowRight />}>
+                  Sign in to add a challenge
+                </Button>
+              </>
+            ) : (
+              <>
 
             {justCreated && (
               <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success-soft px-3.5 py-2.5 text-sm text-success-text">
@@ -331,6 +340,8 @@ export default function ChallengesPage() {
                 Create challenge
               </Button>
             </form>
+              </>
+            )}
           </Card>
         </div>
       </div>

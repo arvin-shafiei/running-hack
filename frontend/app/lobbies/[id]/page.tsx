@@ -48,7 +48,6 @@ import {
   ErrorBanner,
   ErrorState,
   PageContainer,
-  SignInGate,
 } from "@/components/lobby/ui";
 import { Leaderboard, ShareSheet } from "@/components/social";
 
@@ -71,7 +70,12 @@ export default function LobbyRoomPage() {
   const [verifyRequested, setVerifyRequested] = useState(false);
 
   const load = useCallback(async () => {
-    if (!id) return;
+    // A missing id can never resolve, so it must land on a terminal state
+    // rather than leaving the skeleton up forever.
+    if (!id) {
+      setNotFound(true);
+      return;
+    }
     setLoadError(null);
     setNotFound(false);
     setLobby(null);
@@ -96,8 +100,16 @@ export default function LobbyRoomPage() {
     }
   }, [id]);
 
+  // The lobby read is public, so it must NOT wait on a session. Loading it
+  // eagerly (and re-running when the session resolves, so a signing-in user
+  // gets their membership view) is what keeps anonymous visitors off the
+  // permanent skeleton.
   useEffect(() => {
-    if (sessionStatus === "authenticated") void load();
+    if (sessionStatus === "loading") return;
+    // Fetch-on-mount: `load` resets to its pending state before awaiting. That
+    // synchronous reset is the intended behaviour, not a cascading render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
   }, [sessionStatus, load]);
 
   const memberIds = useMemo(
@@ -182,16 +194,6 @@ export default function LobbyRoomPage() {
     );
   }
 
-  if (sessionStatus === "anonymous") {
-    return (
-      <PageContainer>
-        <div className="mt-6">
-          <SignInGate description="Sign in to view this lobby, stake in, and record your result." />
-        </div>
-      </PageContainer>
-    );
-  }
-
   if (notFound) {
     return (
       <PageContainer>
@@ -246,7 +248,11 @@ export default function LobbyRoomPage() {
   const isCancelled = lobby.status === "cancelled";
   const trackerMode = trackerModeForChallenge(challenge ?? undefined);
 
-  const canJoin = !isMember && lobby.status === "open" && !isFull;
+  // Anonymous spectators see every public figure on this page; only the
+  // controls that move money or state swap out for a sign-in prompt.
+  const isAnonymous = sessionStatus !== "authenticated" || !user;
+
+  const canJoin = !isAnonymous && !isMember && lobby.status === "open" && !isFull;
   const canLeave = isMember && lobby.status === "open" && !isOwner;
   const canRecord =
     isMember &&
@@ -449,7 +455,7 @@ export default function LobbyRoomPage() {
           )}
 
           {/* Non-member prompt */}
-          {!isMember && !isSettled && !isCancelled && (
+          {!isMember && !isAnonymous && !isSettled && !isCancelled && (
             <Card padding="md" className="border-dashed">
               <div className="flex flex-col items-start gap-2">
                 <CardTitle as="h3">Not in this lobby yet</CardTitle>
@@ -486,6 +492,27 @@ export default function LobbyRoomPage() {
               <CardTitle as="h3">
                 Your seat
               </CardTitle>
+
+              {isAnonymous && (
+                <>
+                  <p className="text-sm text-ink-muted">
+                    {lobby.status === "open"
+                      ? "This lobby is open. Sign in to stake in and claim a seat."
+                      : "This lobby is already underway."}
+                  </p>
+                  {lobby.status === "open" && (
+                    <Button
+                      href="/onboarding"
+                      fullWidth
+                      size="lg"
+                      iconRight={<IconArrowRight />}
+                    >
+                      Sign in to join ·{" "}
+                      <Money pence={lobby.stakePence} weight="semibold" />
+                    </Button>
+                  )}
+                </>
+              )}
 
               {canJoin && (
                 <>
@@ -540,7 +567,7 @@ export default function LobbyRoomPage() {
                 </>
               )}
 
-              {!isMember && isFull && lobby.status === "open" && (
+              {!isAnonymous && !isMember && isFull && lobby.status === "open" && (
                 <p className="text-sm text-ink-muted">
                   This lobby is full — every seat is taken.
                 </p>

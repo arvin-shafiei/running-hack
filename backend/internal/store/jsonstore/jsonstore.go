@@ -90,6 +90,18 @@ func (r *userRepo) GetByEmail(email string) (*domain.User, error) {
 	return r.c.findOne(func(u *domain.User) bool { return strings.EqualFold(u.Email, email) })
 }
 
+// AdjustBalance applies deltaPence under the collection's write lock so the
+// funds check and the write are a single atomic step.
+func (r *userRepo) AdjustBalance(id string, deltaPence int) (*domain.User, error) {
+	return r.c.mutate(id, func(u *domain.User) error {
+		if u.WalletPence+deltaPence < 0 {
+			return domain.ErrInsufficientFunds
+		}
+		u.WalletPence += deltaPence
+		return nil
+	})
+}
+
 // ---- Challenge ----
 
 type challengeRepo struct {

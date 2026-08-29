@@ -30,6 +30,14 @@ type UserRepo interface {
 	GetByEmail(email string) (*domain.User, error)
 	Update(*domain.User) error
 	List() ([]*domain.User, error)
+	// AdjustBalance applies deltaPence to a user's wallet atomically: the
+	// sufficient-funds check and the write happen under a single lock, so two
+	// concurrent debits can never both observe the same pre-debit balance.
+	// A debit that would overdraw the wallet is rejected with
+	// domain.ErrInsufficientFunds and no mutation occurs. Returns the updated
+	// user. Callers MUST use this for every balance movement — a Get/mutate/
+	// Update sequence is a time-of-check-to-time-of-use double-spend.
+	AdjustBalance(id string, deltaPence int) (*domain.User, error)
 }
 
 // ChallengeRepo persists challenge definitions.

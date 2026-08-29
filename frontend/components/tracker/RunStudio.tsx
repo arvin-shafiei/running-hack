@@ -98,8 +98,14 @@ export default function RunStudio({
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const reducedMotion = useReducedMotion();
 
+  // The tracker subscription is created once per run and must survive parent
+  // re-renders, so it reads the latest `onPartial` through a ref rather than
+  // taking it as a dependency. `useEffectEvent` cannot be used instead: it may
+  // only be called from an effect, and this fires from a tracker callback.
   const onPartialRef = useRef(onPartial);
-  onPartialRef.current = onPartial;
+  useEffect(() => {
+    onPartialRef.current = onPartial;
+  }, [onPartial]);
 
   useEffect(() => {
     return () => {
@@ -206,7 +212,7 @@ export default function RunStudio({
                 aria-pressed={runSource === opt.id}
                 onClick={() => setRunSource(opt.id)}
                 className={
-                  "rounded-md px-3 py-2 text-sm font-medium transition-colors " +
+                  "rounded-md px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas " +
                   (runSource === opt.id
                     ? "bg-surface text-ink-strong shadow-sm"
                     : "text-ink-muted hover:text-ink")
@@ -292,6 +298,14 @@ export default function RunStudio({
               )}
             </div>
             <p className="text-xs text-ink-muted">{signal.note}</p>
+
+            {/* Distance updates on every GPS fix; announcing each one would be
+                constant chatter. Only whole-unit milestones are spoken. */}
+            <span className="sr-only" role="status" aria-live="polite">
+              {running && Math.floor(distance) > 0
+                ? `${Math.floor(distance)} ${unitShort}`
+                : ""}
+            </span>
           </div>
 
           {armed && (
