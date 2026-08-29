@@ -1,0 +1,26 @@
+[
+  {
+    "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "bettorUserId": "33333333-3333-4333-8333-333333333333",
+    "onUserId": "11111111-1111-4111-8111-111111111111",
+    "amountPence": 1500,
+    "status": "open",
+    "oddsBps": 0,
+    "payoutPence": 0,
+    "createdAt": "2026-08-20T11:00:00Z",
+    "settledAt": ""
+  },
+  {
+    "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "bettorUserId": "33333333-3333-4333-8333-333333333333",
+    "onUserId": "22222222-2222-4222-8222-222222222222",
+    "amountPence": 500,
+    "status": "open",
+    "oddsBps": 0,
+    "payoutPence": 0,
+    "createdAt": "2026-08-20T11:05:00Z",
+    "settledAt": ""
+  }
+]

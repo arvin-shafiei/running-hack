@@ -63,6 +63,21 @@ export class BrowserModelTracker implements Tracker {
   getEvidence(): Evidence | undefined {
     return this.impl.getEvidence?.();
   }
+
+  /**
+   * Forwarded from {@link PoseTracker} so a studio can detect and recover from a
+   * backgrounded tab without reaching past the `Tracker` seam for a concrete
+   * class. No-ops for trackers that don't run a frame loop.
+   */
+  checkStalled(): boolean {
+    const impl = this.impl as Partial<PoseTracker>;
+    return impl.checkStalled?.() ?? false;
+  }
+
+  resumeFromStall(): void {
+    const impl = this.impl as Partial<PoseTracker>;
+    impl.resumeFromStall?.();
+  }
 }
 
 /** Placeholder used when `browser_model` is selected without an exercise. */

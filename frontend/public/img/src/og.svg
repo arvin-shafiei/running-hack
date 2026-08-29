@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <!-- Stakes OG / social share card, 1200x630.
+       No text is baked in — the title comes from OG metadata, which keeps it
+       crisp at every scale and translatable. Same night-track language as the
+       hero, recomposed for a much shorter, wider crop: the pot (gold) is the
+       one element promoted here, because sharing is about the wager. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#080a0f"/>
+      <stop offset="0.45" stop-color="#0c1017"/>
+      <stop offset="1" stop-color="#080a0f"/>
+    </linearGradient>
+
+    <radialGradient id="flood" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#cfe0ff" stop-opacity="0.3"/>
+      <stop offset="0.4" stop-color="#7f9fd0" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#7f9fd0" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="limeKey" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#b6ef1e" stop-opacity="0.34"/>
+      <stop offset="0.45" stop-color="#98cc10" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#98cc10" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Gold = the pot. Reserved for money, per the design direction. -->
+    <radialGradient id="goldKey" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.3"/>
+      <stop offset="0.5" stop-color="#f59e0b" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e283a" stop-opacity="0"/>
+      <stop offset="0.12" stop-color="#1c2536" stop-opacity="0.85"/>
+      <stop offset="0.4" stop-color="#131925"/>
+      <stop offset="1" stop-color="#07090e"/>
+    </linearGradient>
+
+    <linearGradient id="laneFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="0.8" stop-color="#ffffff" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="limeStreak" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b6ef1e" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#c8f83f" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#dcff6e" stop-opacity="0.9"/>
+    </linearGradient>
+
+    <linearGradient id="hazeBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2333" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#26324a" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#1b2333" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="softer" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="46"/>
+    </filter>
+    <filter id="trailBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <filter id="figBlur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <filter id="figBlurFar" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <filter id="tinyBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.1"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" seed="13"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <radialGradient id="vig" cx="0.5" cy="0.45" r="0.78">
+      <stop offset="0.42" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.62"/>
+    </radialGradient>
+
+    <clipPath id="ogClip"><rect width="1200" height="630"/></clipPath>
+
+    <g id="ogRunner">
+      <ellipse cx="0" cy="-64" rx="10" ry="11"/>
+      <path d="M-9 -50 L10 -50 L15 2 L-13 2 Z"/>
+      <path d="M-13 2 L-26 44 L-16 50 L-3 8 Z"/>
+      <path d="M13 2 L28 40 L38 52 L30 58 L16 40 L4 8 Z"/>
+      <path d="M-9 -46 L-30 -20 L-22 -12 L-2 -34 Z"/>
+      <path d="M10 -46 L30 -30 L24 -44 L8 -40 Z"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#ogClip)">
+    <rect width="1200" height="630" fill="url(#sky)"/>
+
+    <!-- floodlights: cool from the right, warm gold pot-light from the left -->
+    <g filter="url(#softer)">
+      <ellipse cx="980" cy="120" rx="320" ry="220" fill="url(#flood)"/>
+      <ellipse cx="250" cy="300" rx="300" ry="240" fill="url(#goldKey)"/>
+    </g>
+    <g filter="url(#soft)" opacity="0.5">
+      <circle cx="986" cy="98" r="11" fill="#e8f1ff"/>
+      <circle cx="1018" cy="110" r="8" fill="#e8f1ff"/>
+    </g>
+
+    <rect x="-40" y="290" width="1280" height="160" fill="url(#hazeBand)" filter="url(#soft)"/>
+
+    <!-- track -->
+    <path d="M0 336 H1200 V630 H0 Z" fill="url(#ground)"/>
+
+    <g stroke="url(#laneFade)" fill="none" stroke-linecap="round">
+      <path d="M840 372 L700 630" stroke-width="5" opacity="0.4"/>
+      <path d="M840 372 L470 630" stroke-width="7" opacity="0.32"/>
+      <path d="M840 372 L180 630" stroke-width="9" opacity="0.22"/>
+      <path d="M840 372 L-160 630" stroke-width="11" opacity="0.13"/>
+      <path d="M840 372 L960 630" stroke-width="5" opacity="0.34"/>
+      <path d="M840 372 L1240 630" stroke-width="6" opacity="0.24"/>
+    </g>
+
+    <!-- lime key pooling around the field -->
+    <ellipse cx="720" cy="380" rx="420" ry="250" fill="url(#limeKey)" filter="url(#soft)"/>
+
+    <!-- speed trails -->
+    <g filter="url(#trailBlur)">
+      <rect x="330" y="432" width="420" height="8" rx="4" fill="url(#limeStreak)" opacity="0.55"/>
+      <rect x="430" y="412" width="310" height="5" rx="2.5" fill="url(#limeStreak)" opacity="0.4"/>
+      <rect x="470" y="454" width="270" height="4" rx="2" fill="url(#limeStreak)" opacity="0.3"/>
+    </g>
+
+    <!-- the field: same distant-silhouette treatment as the hero -->
+    <g filter="url(#figBlur)">
+      <use href="#ogRunner" transform="translate(730 444) scale(1.25)" fill="#04060a"/>
+      <use href="#ogRunner" transform="translate(732 443) scale(1.26)" fill="#dcff6e" opacity="0.5"/>
+      <use href="#ogRunner" transform="translate(730 444) scale(1.25)" fill="#04060a" opacity="0.82"/>
+    </g>
+    <g filter="url(#figBlurFar)">
+      <use href="#ogRunner" transform="translate(672 448) scale(1.16)" fill="#9fd41c" opacity="0.2"/>
+      <use href="#ogRunner" transform="translate(618 452) scale(1.08)" fill="#9fd41c" opacity="0.1"/>
+    </g>
+    <g filter="url(#figBlur)">
+      <use href="#ogRunner" transform="translate(846 414) scale(0.92)" fill="#05070b" opacity="0.9"/>
+      <use href="#ogRunner" transform="translate(848 413) scale(0.93)" fill="#cfe0ff" opacity="0.22"/>
+      <use href="#ogRunner" transform="translate(846 414) scale(0.92)" fill="#05070b" opacity="0.72"/>
+    </g>
+    <g filter="url(#figBlurFar)" opacity="0.5">
+      <use href="#ogRunner" transform="translate(930 396) scale(0.72)" fill="#05070b"/>
+    </g>
+
+    <ellipse cx="732" cy="462" rx="105" ry="16" fill="#c8f83f" opacity="0.2" filter="url(#soft)"/>
+
+    <!-- THE POT: a small gold coin stack on the near deck. Kept modest and
+         lit from the same left-side warm source so it belongs in the frame
+         rather than sitting on top of it. Gold appears nowhere else. -->
+    <g transform="translate(228 512)">
+      <ellipse cx="0" cy="26" rx="96" ry="20" fill="#f59e0b" opacity="0.16" filter="url(#soft)"/>
+      <g filter="url(#tinyBlur)">
+        <ellipse cx="0" cy="-34" rx="42" ry="13" fill="#7a5206"/>
+        <rect x="-42" y="-34" width="84" height="11" fill="#7a5206"/>
+        <ellipse cx="0" cy="-23" rx="42" ry="13" fill="#96690a"/>
+        <rect x="-42" y="-23" width="84" height="11" fill="#8a5f09"/>
+        <ellipse cx="0" cy="-12" rx="42" ry="13" fill="#b07a0c"/>
+        <rect x="-42" y="-12" width="84" height="11" fill="#a06f0a"/>
+        <ellipse cx="0" cy="-1" rx="42" ry="13" fill="#c68d10"/>
+        <rect x="-42" y="-1" width="84" height="11" fill="#b47f0d"/>
+        <ellipse cx="0" cy="10" rx="42" ry="13" fill="#e0a520"/>
+        <ellipse cx="-8" cy="8" rx="26" ry="7.5" fill="#f0bb3c" opacity="0.7"/>
+        <ellipse cx="-12" cy="6" rx="13" ry="3.6" fill="#f8cf72" opacity="0.55"/>
+        <g transform="translate(66 12) rotate(16)">
+          <ellipse cx="0" cy="0" rx="11" ry="19" fill="#b07a0c"/>
+          <ellipse cx="-2" cy="0" rx="7" ry="14" fill="#e0a520"/>
+        </g>
+        <g transform="translate(-70 16) rotate(-12)">
+          <ellipse cx="0" cy="0" rx="9" ry="16" fill="#96690a"/>
+          <ellipse cx="-2" cy="0" rx="5.5" ry="11" fill="#c68d10"/>
+        </g>
+      </g>
+      <!-- ambient wash: the pot is lit BY the scene, not glowing on top of it -->
+      <ellipse cx="0" cy="-8" rx="78" ry="44" fill="#080a0f" opacity="0.16" filter="url(#soft)"/>
+    </g>
+
+    <rect width="1200" height="630" fill="url(#vig)"/>
+    <rect width="1200" height="630" filter="url(#grain)" opacity="0.055" style="mix-blend-mode:overlay"/>
+  </g>
+</svg>

@@ -44,9 +44,14 @@ func run() error {
 	lobbySvc := service.NewLobbyService(st, clock, idgen)
 	verifySvc := service.NewVerificationService(st, clock, idgen)
 	walletSvc := service.NewWalletService(st, clock, idgen)
+	betSvc := service.NewBetService(st, clock, idgen)
+
+	// Lobby settlement must also resolve the spectator betting pool; the two
+	// services reference each other, so they are linked after construction.
+	lobbySvc.AttachBets(betSvc)
 
 	// HTTP adapter.
-	api := httpapi.NewServer(cfg, authSvc, userSvc, challengeSvc, lobbySvc, verifySvc, walletSvc)
+	api := httpapi.NewServer(cfg, authSvc, userSvc, challengeSvc, lobbySvc, verifySvc, walletSvc, betSvc)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

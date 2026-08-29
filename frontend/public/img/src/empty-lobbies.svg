@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <!-- Empty state: "no lobbies yet".
+       Deliberately the quietest asset in the set — it sits inside a card, next
+       to body copy, so it must not compete. The idea: empty starting blocks on
+       a lit lane, nobody on the line yet. Low contrast, lots of air, one small
+       lime accent to say "this is where you'd start". -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f131c" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0b0e15" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="pool" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#b6ef1e" stop-opacity="0.2"/>
+      <stop offset="0.55" stop-color="#98cc10" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#98cc10" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="laneFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6d7d97" stop-opacity="0"/>
+      <stop offset="0.4" stop-color="#8492ab" stop-opacity="0.85"/>
+      <stop offset="0.85" stop-color="#8492ab" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#6d7d97" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="tiny" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#bg)"/>
+
+  <!-- soft pool of light on the empty line -->
+  <ellipse cx="310" cy="262" rx="250" ry="118" fill="url(#pool)" filter="url(#soft)"/>
+
+  <!-- lanes receding: the venue is ready, the field is not -->
+  <g stroke="url(#laneFade)" fill="none" stroke-linecap="round">
+    <path d="M448 186 L392 340" stroke-width="3" opacity="0.55"/>
+    <path d="M448 186 L232 340" stroke-width="3.6" opacity="0.45"/>
+    <path d="M448 186 L64 340" stroke-width="4.4" opacity="0.32"/>
+    <path d="M448 186 L548 340" stroke-width="3" opacity="0.45"/>
+  </g>
+
+  <!-- the start line, crossing the lanes -->
+  <path d="M96 286 L586 232" stroke="#b9c4d6" stroke-width="3" stroke-linecap="round"
+        opacity="0.5" fill="none"/>
+
+  <!-- empty starting blocks: three sets, nobody in them -->
+  <g opacity="0.95">
+    <!-- near block -->
+    <g transform="translate(196 292)">
+      <path d="M0 0 L54 -6 L58 8 L4 14 Z" fill="#55647e"/>
+      <path d="M8 -2 L30 -18 L38 -12 L16 4 Z" fill="#6d7d97"/>
+      <path d="M30 -6 L50 -22 L58 -16 L38 0 Z" fill="#6d7d97"/>
+    </g>
+    <!-- middle block -->
+    <g transform="translate(318 272) scale(0.86)">
+      <path d="M0 0 L54 -6 L58 8 L4 14 Z" fill="#45536e"/>
+      <path d="M8 -2 L30 -18 L38 -12 L16 4 Z" fill="#55647e"/>
+      <path d="M30 -6 L50 -22 L58 -16 L38 0 Z" fill="#55647e"/>
+    </g>
+    <!-- far block -->
+    <g transform="translate(424 256) scale(0.72)" opacity="0.8">
+      <path d="M0 0 L54 -6 L58 8 L4 14 Z" fill="#3a465d"/>
+      <path d="M8 -2 L30 -18 L38 -12 L16 4 Z" fill="#45536e"/>
+      <path d="M30 -6 L50 -22 L58 -16 L38 0 Z" fill="#45536e"/>
+    </g>
+  </g>
+
+  <!-- one lit lane marker: the open seat, the invitation -->
+  <g filter="url(#tiny)">
+    <rect x="188" y="316" width="70" height="5" rx="2.5" fill="#b6ef1e" opacity="0.9"/>
+  </g>
+  <ellipse cx="223" cy="318" rx="60" ry="12" fill="#b6ef1e" opacity="0.12" filter="url(#soft)"/>
+
+  <!-- faint tick marks further down the track -->
+  <g fill="#8492ab" opacity="0.4">
+    <rect x="330" y="300" width="34" height="3" rx="1.5"/>
+    <rect x="404" y="284" width="24" height="2.6" rx="1.3"/>
+    <rect x="458" y="272" width="17" height="2.2" rx="1.1"/>
+  </g>
+
+  <!-- dust motes in the light, the only sign of life -->
+  <g fill="#dcff6e" opacity="0.55">
+    <circle cx="268" cy="214" r="2"/>
+    <circle cx="352" cy="188" r="1.5"/>
+    <circle cx="214" cy="240" r="1.6"/>
+    <circle cx="404" cy="212" r="1.3"/>
+  </g>
+</svg>

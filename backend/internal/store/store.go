@@ -20,6 +20,7 @@ type Store interface {
 	Lobbies() LobbyRepo
 	Verifications() VerificationRepo
 	Transactions() TransactionRepo
+	Bets() BetRepo
 }
 
 // UserRepo persists users.
@@ -56,6 +57,18 @@ type VerificationRepo interface {
 	Update(*domain.Verification) error
 	List() ([]*domain.Verification, error)
 	ListByLobby(lobbyID string) ([]*domain.Verification, error)
+}
+
+// BetRepo persists spectator wagers.
+type BetRepo interface {
+	Create(*domain.Bet) error
+	Get(id string) (*domain.Bet, error)
+	Update(*domain.Bet) error
+	List() ([]*domain.Bet, error)
+	// ListByLobby returns every bet placed on a lobby (for pool odds).
+	ListByLobby(lobbyID string) ([]*domain.Bet, error)
+	// ListByUser returns every bet placed BY a user (betting history).
+	ListByUser(userID string) ([]*domain.Bet, error)
 }
 
 // TransactionRepo persists the append-only wallet ledger.

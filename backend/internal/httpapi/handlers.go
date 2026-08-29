@@ -361,6 +361,81 @@ func (s *Server) settleLobby(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"lobby": viewLobby(lobby)})
 }
 
+// ---- Bets ----
+
+func (s *Server) listLobbyBets(w http.ResponseWriter, r *http.Request) {
+	lobbyID := r.PathValue("id")
+	bets, err := s.bets.ListByLobby(lobbyID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pool, err := s.bets.Pool(lobbyID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bets": bets, "pool": pool})
+}
+
+func (s *Server) placeBet(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		OnUserID    string `json:"onUserId"`
+		AmountPence int    `json:"amountPence"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, err)
+		return
+	}
+	lobbyID := r.PathValue("id")
+	bet, err := s.bets.Place(CurrentUser(r.Context()).ID, lobbyID, service.PlaceBetInput{
+		OnUserID:    in.OnUserID,
+		AmountPence: in.AmountPence,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pool, err := s.bets.Pool(lobbyID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"bet": bet, "pool": pool})
+}
+
+func (s *Server) getBet(w http.ResponseWriter, r *http.Request) {
+	bet, err := s.bets.Get(r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bet": bet})
+}
+
+func (s *Server) cancelBet(w http.ResponseWriter, r *http.Request) {
+	bet, err := s.bets.Cancel(CurrentUser(r.Context()).ID, r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	pool, err := s.bets.Pool(bet.LobbyID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bet": bet, "pool": pool})
+}
+
+func (s *Server) getUserBets(w http.ResponseWriter, r *http.Request) {
+	bets, summary, err := s.bets.ListByUser(r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bets": bets, "summary": summary})
+}
+
 // ---- Verifications ----
 
 func (s *Server) listVerifications(w http.ResponseWriter, r *http.Request) {

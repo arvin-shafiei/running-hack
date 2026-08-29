@@ -21,7 +21,16 @@ const mono = JetBrains_Mono({
   display: "swap",
 });
 
+// Absolute base for og/twitter image URLs. Vercel injects VERCEL_URL without a
+// scheme; NEXT_PUBLIC_SITE_URL overrides it for any other host.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     default: "Stakes — challenge your friends, stake the pot",
     template: "%s · Stakes",

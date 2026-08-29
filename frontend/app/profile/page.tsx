@@ -22,16 +22,25 @@ import { IconArrowRight, IconWallet } from "@/components/ui/icons";
 import { BalanceCard } from "@/components/wallet/BalanceCard";
 import { DepositForm } from "@/components/wallet/DepositForm";
 import { WithdrawForm } from "@/components/wallet/WithdrawForm";
-import { TransactionList } from "@/components/wallet/TransactionList";
+import { LedgerTable } from "@/components/wallet/LedgerTable";
+import { ProfileStats } from "@/components/wallet/ProfileStats";
 import { Dialog } from "@/components/wallet/Dialog";
 import { formatCoins } from "@/components/wallet/ledger";
+import { Reveal } from "@/components/motion";
 import {
   walletApi,
   type WalletMutation,
   type WalletSnapshot,
 } from "@/components/wallet/wallet-api";
 import { IconCoins, IconReceipt } from "@/components/wallet/icons";
-import { IconCheck } from "@/components/ui/icons";
+import { IconCheck, IconFlame } from "@/components/ui/icons";
+import { useUsers } from "@/components/lobby/useUsers";
+import {
+  CalloutDialog,
+  RivalriesStrip,
+  StreakCard,
+  useSocialGraph,
+} from "@/components/social";
 
 type Modal = "deposit" | "withdraw" | null;
 type Flash = { kind: "deposit" | "withdraw"; amountPence: number };
@@ -51,6 +60,24 @@ export default function ProfilePage() {
   const [modal, setModal] = useState<Modal>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Social layer: rivalries + streaks are derived from the viewer's lobbies.
+  const [calloutOpen, setCalloutOpen] = useState(false);
+  const [calloutTarget, setCalloutTarget] = useState<string | undefined>();
+  const { lobbies, rivalries, streak, reload: reloadSocial } = useSocialGraph(
+    user?.id,
+    status === "authenticated",
+  );
+  const socialLoading = lobbies === null;
+  const rivalUsers = useUsers(
+    rivalries.map((r) => r.userId),
+    user,
+  );
+
+  const openCallout = useCallback((userId?: string) => {
+    setCalloutTarget(userId);
+    setCalloutOpen(true);
+  }, []);
 
   // Load the authoritative balance + ledger once authenticated.
   useEffect(() => {
@@ -253,6 +280,39 @@ export default function ProfilePage() {
         </Card>
       </div>
 
+      {/* Record — earned figures derived from the ledger */}
+      {!loading && !loadError && (
+        <Reveal className="mt-5">
+          <ProfileStats
+            transactions={transactions}
+            lobbies={lobbies}
+            userId={user.id}
+          />
+        </Reveal>
+      )}
+
+      {/* Social layer — form and head-to-head records */}
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+        <StreakCard streak={streak} loading={socialLoading} />
+        <RivalriesStrip
+          rivalries={rivalries}
+          users={rivalUsers}
+          loading={socialLoading}
+          onCallOut={openCallout}
+        />
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line bg-surface-2 px-4 py-3.5">
+        <IconFlame className="h-5 w-5 shrink-0 text-brand-text" />
+        <p className="min-w-0 flex-1 text-sm text-ink-muted">
+          Settle a score with someone — a callout opens a private two-player
+          lobby you can share by code.
+        </p>
+        <Button size="sm" onClick={() => openCallout(undefined)}>
+          Call someone out
+        </Button>
+      </div>
+
       {/* Transaction history */}
       <Card padding="none" className="mt-5">
         <div className="flex items-center justify-between gap-3 border-b border-line-subtle p-4 sm:px-5">
@@ -297,8 +357,9 @@ export default function ProfilePage() {
             />
           </div>
         ) : (
-          <TransactionList
+          <LedgerTable
             transactions={transactions}
+            balancePence={balancePence}
             emptyAction={
               <Button size="sm" onClick={() => setModal("deposit")}>
                 Add coins
@@ -334,6 +395,17 @@ export default function ProfilePage() {
           onCancel={() => setModal(null)}
         />
       </Dialog>
+
+      {/* Call out a rival — creates a private head-to-head lobby */}
+      <CalloutDialog
+        key={calloutOpen ? `callout-${calloutTarget ?? "any"}` : "closed"}
+        open={calloutOpen}
+        onClose={() => setCalloutOpen(false)}
+        rivalries={rivalries}
+        users={rivalUsers}
+        targetUserId={calloutTarget}
+        onCreated={reloadSocial}
+      />
     </Container>
   );
 }

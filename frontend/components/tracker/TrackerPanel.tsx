@@ -134,13 +134,34 @@ export default function TrackerPanel({ mode, onComplete }: TrackerPanelProps) {
           )}
         </div>
 
+        {/* Form quality — only meaningful once a rep has actually landed. */}
+        {mode !== "run" && live && (live.meanDepth != null || live.phase) && (
+          <div className="grid grid-cols-3 gap-3">
+            <Stat
+              label="depth"
+              value={live.meanDepth == null ? "—" : `${Math.round(live.meanDepth * 100)}%`}
+            />
+            <Stat
+              label="tempo"
+              value={
+                live.meanTempoMs == null ? "—" : `${(live.meanTempoMs / 1000).toFixed(1)}`
+              }
+              suffix={live.meanTempoMs == null ? undefined : "s"}
+            />
+            <Stat label="phase" value={live.phase ?? "—"} small />
+          </div>
+        )}
+
         {live && running && (
-          <div className="flex items-center gap-2 text-xs text-ink-muted">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             <Badge variant="neutral" size="sm" mono>
               {live.state}
             </Badge>
             {mode !== "run" && (
               <span>model confidence {confPct}% · heuristic, verify big claims</span>
+            )}
+            {mode === "run" && live.paceMinPerUnit == null && (
+              <span>pace hidden until the GPS fix is good enough to trust</span>
             )}
           </div>
         )}
@@ -212,17 +233,21 @@ function Stat({
   value,
   suffix,
   accent,
+  small,
 }: {
   label: string;
   value: string;
   suffix?: string;
   accent?: boolean;
+  /** Word-valued stats (e.g. the coaching phase) need a size that fits. */
+  small?: boolean;
 }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2 px-3 py-3 text-center">
       <div
         className={
-          "font-mono text-3xl font-bold tabular-nums slashed-zero " +
+          "font-mono font-bold tabular-nums slashed-zero " +
+          (small ? "truncate text-base leading-[1.875rem] " : "text-3xl ") +
           (accent ? "text-brand" : "text-ink-strong")
         }
       >

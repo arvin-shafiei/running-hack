@@ -36,9 +36,21 @@ const (
 	TxRefund     = "refund"
 	TxDeposit    = "deposit"
 	TxWithdrawal = "withdrawal"
+	TxBet        = "bet"        // spectator wager debit
+	TxBetPayout  = "bet_payout" // pari-mutuel pool credit
 
 	// Transaction status (single-state ledger for the scaffold).
 	TxSettled = "settled"
+
+	// Spectator bet status lifecycle. A bet is "open" until the lobby settles,
+	// then "won"/"lost"; "void" means refunded (nobody backed the winner, or the
+	// bettor cancelled while the lobby was still open). "paid" marks a winning
+	// bet whose payout has been credited.
+	BetOpen = "open"
+	BetWon  = "won"
+	BetLost = "lost"
+	BetVoid = "void"
+	BetPaid = "paid"
 
 	// Verification kinds.
 	VerifyResult   = "result"

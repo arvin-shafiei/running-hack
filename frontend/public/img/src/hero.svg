@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <!-- "The Timing Board" — hero.
+       ART DIRECTION NOTE: this is deliberately an ENVIRONMENT, not a portrait.
+       Hand-authored vector cannot fake a photoreal athlete, and a half-real one
+       reads as clip-art. So the subject here is the track itself at night —
+       lane geometry in perspective, stadium bloom, long-exposure light trails —
+       with the runners reduced to small, far, heavily-blurred silhouettes that
+       read as motion rather than as anatomy. All colour is a globals.css token. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#080a0f"/>
+      <stop offset="0.38" stop-color="#0b0e15"/>
+      <stop offset="0.66" stop-color="#111722"/>
+      <stop offset="1" stop-color="#0a0d14"/>
+    </linearGradient>
+
+    <radialGradient id="flood" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#cfe0ff" stop-opacity="0.34"/>
+      <stop offset="0.34" stop-color="#7f9fd0" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#7f9fd0" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="limeGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#b6ef1e" stop-opacity="0.36"/>
+      <stop offset="0.45" stop-color="#98cc10" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#b6ef1e" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e283a"/>
+      <stop offset="0.3" stop-color="#131925"/>
+      <stop offset="1" stop-color="#07090e"/>
+    </linearGradient>
+
+    <linearGradient id="laneFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.32" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="0.76" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="limeStreak" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b6ef1e" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#c8f83f" stop-opacity="0.5"/>
+      <stop offset="0.92" stop-color="#dcff6e" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#f2ffd0" stop-opacity="0.6"/>
+    </linearGradient>
+
+    <linearGradient id="coldStreak" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a9c6f5" stop-opacity="0"/>
+      <stop offset="1" stop-color="#cfe0ff" stop-opacity="0.5"/>
+    </linearGradient>
+
+    <linearGradient id="scrim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#080a0f" stop-opacity="0.94"/>
+      <stop offset="0.3" stop-color="#080a0f" stop-opacity="0.76"/>
+      <stop offset="0.65" stop-color="#080a0f" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#080a0f" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+    <filter id="softer" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="60"/>
+    </filter>
+    <filter id="trailBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <!-- Figures stay soft — enough to read as motion, not enough to vanish. -->
+    <filter id="figureBlur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <filter id="figureBlurFar" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" seed="7"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <radialGradient id="vig" cx="0.58" cy="0.42" r="0.8">
+      <stop offset="0.42" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.6"/>
+    </radialGradient>
+
+    <linearGradient id="hazeBand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2333" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#26324a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#1b2333" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="frameClip"><rect width="1920" height="1080"/></clipPath>
+
+    <!-- A far runner: coarse mass only, always used behind a blur filter. -->
+    <g id="farRunner">
+      <ellipse cx="0" cy="-64" rx="10" ry="11"/>
+      <path d="M-9 -50 L10 -50 L15 2 L-13 2 Z"/>
+      <path d="M-13 2 L-26 44 L-16 50 L-3 8 Z"/>
+      <path d="M13 2 L28 40 L38 52 L30 58 L16 40 L4 8 Z"/>
+      <path d="M-9 -46 L-30 -20 L-22 -12 L-2 -34 Z"/>
+      <path d="M10 -46 L30 -30 L24 -44 L8 -40 Z"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#frameClip)">
+    <rect width="1920" height="1080" fill="url(#sky)"/>
+
+    <!-- Stadium floodlight rigs, far out of focus. -->
+    <g filter="url(#softer)" opacity="0.95">
+      <ellipse cx="1520" cy="200" rx="450" ry="300" fill="url(#flood)"/>
+      <ellipse cx="1120" cy="286" rx="300" ry="200" fill="url(#flood)" opacity="0.55"/>
+      <ellipse cx="330" cy="240" rx="260" ry="180" fill="url(#flood)" opacity="0.3"/>
+    </g>
+    <g filter="url(#soft)" opacity="0.55">
+      <circle cx="1523" cy="168" r="15" fill="#e8f1ff"/>
+      <circle cx="1568" cy="184" r="10" fill="#e8f1ff"/>
+      <circle cx="1479" cy="186" r="9" fill="#e8f1ff"/>
+      <circle cx="352" cy="206" r="8" fill="#e8f1ff" opacity="0.7"/>
+    </g>
+
+    <!-- Haze separating the stand from the track. Faded top and bottom so it
+         never leaves a horizontal seam across the frame. -->
+    <rect x="-40" y="500" width="2000" height="260" fill="url(#hazeBand)" filter="url(#soft)"/>
+
+    <!-- ===================== THE TRACK ===================== -->
+    <path d="M0 640 H1920 V1080 H0 Z" fill="url(#ground)"/>
+
+    <!-- Lane lines converging on a vanishing point at (1340, 640). -->
+    <g stroke="url(#laneFade)" fill="none" stroke-linecap="round">
+      <path d="M1340 640 L1180 1080" stroke-width="6" opacity="0.42"/>
+      <path d="M1340 640 L900 1080"  stroke-width="8" opacity="0.36"/>
+      <path d="M1340 640 L560 1080"  stroke-width="10" opacity="0.28"/>
+      <path d="M1340 640 L120 1080"  stroke-width="12" opacity="0.2"/>
+      <path d="M1340 640 L-360 1080" stroke-width="14" opacity="0.12"/>
+      <path d="M1340 640 L1480 1080" stroke-width="6" opacity="0.34"/>
+      <path d="M1340 640 L1820 1080" stroke-width="7" opacity="0.24"/>
+    </g>
+
+    <!-- Distance-marker ticks across the near lanes: the "timing" reference. -->
+    <g fill="#dcff6e" opacity="0.16">
+      <rect x="300" y="962" width="66" height="5" rx="2.5" transform="rotate(-15 300 962)"/>
+      <rect x="700" y="880" width="52" height="4" rx="2" transform="rotate(-11 700 880)"/>
+      <rect x="1030" y="812" width="40" height="3.4" rx="1.7" transform="rotate(-8 1030 812)"/>
+      <rect x="1240" y="760" width="30" height="3" rx="1.5" transform="rotate(-6 1240 760)"/>
+    </g>
+
+    <!-- Wet sheen pooling under the lights. -->
+    <ellipse cx="1240" cy="880" rx="640" ry="150" fill="#cfe0ff" opacity="0.055" filter="url(#soft)"/>
+    <ellipse cx="880" cy="1000" rx="480" ry="100" fill="#b6ef1e" opacity="0.04" filter="url(#soft)"/>
+
+    <!-- Lime key light: the signal-of-action pooling mid-frame. -->
+    <ellipse cx="1150" cy="640" rx="600" ry="400" fill="url(#limeGlow)" filter="url(#soft)"/>
+
+    <!-- ============ LONG-EXPOSURE LIGHT TRAILS ============
+         These are the real subject: speed rendered as light. -->
+    <g filter="url(#trailBlur)">
+      <rect x="470" y="726" width="700" height="10" rx="5" fill="url(#limeStreak)" opacity="0.6"/>
+      <rect x="600" y="700" width="520" height="6" rx="3" fill="url(#limeStreak)" opacity="0.4"/>
+      <rect x="700" y="756" width="420" height="5" rx="2.5" fill="url(#limeStreak)" opacity="0.3"/>
+
+      <rect x="820" y="664" width="430" height="7" rx="3.5" fill="url(#limeStreak)" opacity="0.42"/>
+      <rect x="920" y="648" width="300" height="4" rx="2" fill="url(#limeStreak)" opacity="0.28"/>
+
+      <rect x="380" y="832" width="620" height="8" rx="4" fill="url(#coldStreak)" opacity="0.3"/>
+      <rect x="560" y="946" width="540" height="6" rx="3" fill="url(#coldStreak)" opacity="0.22"/>
+      <rect x="760" y="596" width="330" height="4" rx="2" fill="url(#coldStreak)" opacity="0.3"/>
+    </g>
+
+    <!-- ============ RUNNERS: small, far, heavily blurred ============
+         Read as bodies in motion at distance; never resolve into detail. -->
+    <!-- ============ RUNNERS ============
+         Kept small and distant on purpose. At this scale the coarse silhouette
+         reads as "bodies moving under floodlights"; scaled up it degrades into
+         a pictogram, which is why the composition puts the light, not the
+         anatomy, in the foreground. -->
+    <g filter="url(#figureBlur)">
+      <use href="#farRunner" transform="translate(1148 748) scale(1.55)" fill="#04060a"/>
+      <use href="#farRunner" transform="translate(1151 747) scale(1.56)" fill="#dcff6e" opacity="0.5"/>
+      <use href="#farRunner" transform="translate(1148 748) scale(1.55)" fill="#04060a" opacity="0.82"/>
+    </g>
+    <g filter="url(#figureBlurFar)">
+      <use href="#farRunner" transform="translate(1076 754) scale(1.45)" fill="#9fd41c" opacity="0.22"/>
+      <use href="#farRunner" transform="translate(1006 760) scale(1.35)" fill="#9fd41c" opacity="0.12"/>
+      <use href="#farRunner" transform="translate(944 764) scale(1.26)" fill="#9fd41c" opacity="0.06"/>
+    </g>
+
+    <g filter="url(#figureBlur)">
+      <use href="#farRunner" transform="translate(1296 706) scale(1.12)" fill="#05070b" opacity="0.9"/>
+      <use href="#farRunner" transform="translate(1298 705) scale(1.13)" fill="#cfe0ff" opacity="0.24"/>
+      <use href="#farRunner" transform="translate(1296 706) scale(1.12)" fill="#05070b" opacity="0.72"/>
+    </g>
+    <g filter="url(#figureBlurFar)" opacity="0.45">
+      <use href="#farRunner" transform="translate(1244 710) scale(1.05)" fill="#7f9fd0" opacity="0.2"/>
+    </g>
+
+    <g filter="url(#figureBlurFar)" opacity="0.5">
+      <use href="#farRunner" transform="translate(1408 678) scale(0.82)" fill="#05070b"/>
+    </g>
+
+    <!-- Ground contact glow beneath the lead runner. -->
+    <ellipse cx="1150" cy="774" rx="130" ry="20" fill="#c8f83f" opacity="0.2" filter="url(#soft)"/>
+
+    <!-- Airborne grit / spray catching the key light. -->
+    <g fill="#dcff6e" opacity="0.5" filter="url(#trailBlur)">
+      <circle cx="1080" cy="716" r="3"/><circle cx="1042" cy="700" r="2.2"/>
+      <circle cx="1006" cy="730" r="2.6"/><circle cx="962" cy="712" r="1.8"/>
+      <circle cx="1112" cy="686" r="2"/><circle cx="920" cy="736" r="2.2"/>
+    </g>
+
+    <!-- Left scrim for headline typography — soft gradient, no hard edge. -->
+    <rect x="0" y="0" width="1220" height="1080" fill="url(#scrim)"/>
+
+    <rect width="1920" height="1080" fill="url(#vig)"/>
+    <rect width="1920" height="1080" filter="url(#grain)" opacity="0.06" style="mix-blend-mode:overlay"/>
+  </g>
+</svg>

@@ -40,8 +40,16 @@ export type TransactionType =
   | "payout"
   | "refund"
   | "deposit"
-  | "withdrawal";
+  | "withdrawal"
+  | "bet"
+  | "bet_payout";
 export type TransactionStatus = "settled";
+
+/**
+ * Lifecycle of a spectator wager. `won` is reserved by the backend for a
+ * resolved-but-uncredited state; a settled winning bet lands on `paid`.
+ */
+export type BetStatus = "open" | "won" | "lost" | "void" | "paid";
 
 /* --------------------------------------------------------------- entities -- */
 
@@ -182,6 +190,74 @@ export interface Transaction {
   card?: CardMetadata;
 }
 
+/* ------------------------------------------------------------------ bets -- */
+
+/**
+ * A spectator wager: a non-competitor backs one competitor in a lobby. Every
+ * lobby has ONE pari-mutuel pool — no house, no rake — so odds are never fixed
+ * at placement time. They float with the pool until the lobby locks.
+ */
+export interface Bet {
+  id: string;
+  lobbyId: string;
+  bettorUserId: string;
+  /** the competitor being backed */
+  onUserId: string;
+  amountPence: number;
+  status: BetStatus;
+  /**
+   * Decimal odds in basis points (10000 = 1.00x = stake returned), written only
+   * when the bet resolves. Zero while open — live odds come from `BetPool`.
+   */
+  oddsBps: number;
+  /** gross return credited on settle, in pence */
+  payoutPence: number;
+  createdAt: string;
+  /** empty string while the bet is open */
+  settledAt: string;
+}
+
+/** One competitor's slice of the pari-mutuel pool. */
+export interface PoolRunner {
+  userId: string;
+  /** total backed onto this competitor, in pence */
+  stakedPence: number;
+  betCount: number;
+  /**
+   * Live decimal return per unit staked if this competitor wins, in bps.
+   * Zero means unbacked (or an empty pool) — render "—", never "0.00x".
+   */
+  oddsBps: number;
+  /** pool-implied win probability in bps (10000 = 100%); zero when unbacked */
+  impliedPctBps: number;
+}
+
+/** DERIVED live odds board for a lobby — computed on read, never persisted. */
+export interface BetPool {
+  lobbyId: string;
+  totalPence: number;
+  betCount: number;
+  runners: PoolRunner[];
+  /** true once the lobby stops accepting bets (i.e. status !== "open") */
+  locked: boolean;
+}
+
+/** A bettor's aggregate P&L across their whole betting history. */
+export interface BetSummary {
+  betCount: number;
+  openCount: number;
+  wonCount: number;
+  lostCount: number;
+  /** total ever staked, including open bets */
+  stakedPence: number;
+  /** staked on still-open bets */
+  atRiskPence: number;
+  /** gross credited back from resolved bets */
+  returnedPence: number;
+  /** returned minus staked, on resolved bets only */
+  netPence: number;
+}
+
 /* -------------------------------------------------- request/response shapes -- */
 
 export interface AuthPayload {
@@ -272,6 +348,32 @@ export interface WalletPayload {
 export interface WalletSummary {
   balancePence: number;
   transactions: Transaction[];
+}
+
+/* ------------------------------------------------------------ bet inputs -- */
+
+/** POST /api/v1/lobbies/{id}/bets body. */
+export interface PlaceBetInput {
+  onUserId: string;
+  amountPence: number;
+}
+
+/** Response of place/cancel: the bet plus the recomputed pool, in one round trip. */
+export interface BetMutationPayload {
+  bet: Bet;
+  pool: BetPool;
+}
+
+/** Response of GET /api/v1/lobbies/{id}/bets. */
+export interface LobbyBetsPayload {
+  bets: Bet[];
+  pool: BetPool;
+}
+
+/** Response of GET /api/v1/users/{id}/bets. */
+export interface UserBetsPayload {
+  bets: Bet[];
+  summary: BetSummary;
 }
 
 export interface CreateVerificationInput {

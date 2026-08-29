@@ -1,34 +1,133 @@
 "use client";
 
 /**
- * PoseStudio — the camera/clip stage for pose rep counting. Owns the <video>
- * frame source (webcam OR an uploaded file), the skeleton overlay <canvas>, and
- * the pose Tracker lifecycle. Streams live partials up to the parent and hands
- * back the final result + evidence on stop.
+ * PoseStudio — the camera stage for pose rep counting. Owns the <video> frame
+ * source (webcam OR an uploaded clip), the skeleton overlay <canvas>, the 3-2-1
+ * countdown, and the pose Tracker lifecycle. Streams live partials up to the
+ * parent and hands back the final result + evidence on stop.
  *
  * Loaded via `next/dynamic({ ssr: false })` from TrackerPanel so it (and the
  * MediaPipe WASM it pulls in) never touches the server or the main bundle.
+ *
+ * Every failure this can hit has a named state and a recovery action — a frozen
+ * stage with no explanation is treated as a bug, not an edge case.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Evidence } from "@/lib/types";
-import { createTracker, type Tracker, type TrackerLoadStatus } from "@/lib/trackers";
+import {
+  createTracker,
+  type PoseQuality,
+  type Tracker,
+  type TrackerLoadStatus,
+} from "@/lib/trackers";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { IconTarget, IconSpinner, IconStopwatch } from "@/components/ui/icons";
+import {
+  IconTarget,
+  IconSpinner,
+  IconStopwatch,
+  IconCheck,
+} from "@/components/ui/icons";
+import GetReadyCountdown from "./GetReadyCountdown";
+import { useReducedMotion } from "./useReducedMotion";
 import type { LivePartial, TrackerFinal } from "./types";
 
 type Source = "webcam" | "upload";
 
-const HOWTO: Record<"pushup" | "starjump", { title: string; tip: string }> = {
+/**
+ * Named failure modes. Each one maps to a specific message and a specific
+ * recovery button — never a generic "something went wrong".
+ */
+type Fault =
+  | { kind: "permission-denied" }
+  | { kind: "no-camera" }
+  | { kind: "camera-busy" }
+  | { kind: "insecure-context" }
+  | { kind: "model-failed"; detail: string }
+  | { kind: "clip-failed" }
+  | { kind: "other"; detail: string };
+
+const HOWTO: Record<"pushup" | "starjump", { title: string; tip: string; ready: string }> = {
   pushup: {
     title: "Push-ups",
     tip: "Film side-on so the camera sees one arm and your whole torso. Keep your body in frame from shoulders to hips.",
+    ready: "Get side-on, shoulders to hips in frame",
   },
   starjump: {
     title: "Star jumps",
     tip: "Face the camera, full body in frame. The model watches your wrists (over the shoulders) and your feet (wide vs. together).",
+    ready: "Face the camera, full body in frame",
   },
+};
+
+/** Turn a getUserMedia rejection into one of our named faults. */
+function classifyCameraError(err: unknown): Fault {
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    return { kind: "insecure-context" };
+  }
+  if (err instanceof DOMException || (err instanceof Error && "name" in err)) {
+    switch ((err as DOMException).name) {
+      case "NotAllowedError":
+      case "SecurityError":
+        return { kind: "permission-denied" };
+      case "NotFoundError":
+      case "OverconstrainedError":
+        return { kind: "no-camera" };
+      case "NotReadableError":
+      case "AbortError":
+        return { kind: "camera-busy" };
+    }
+  }
+  return { kind: "other", detail: err instanceof Error ? err.message : String(err) };
+}
+
+const FAULT_COPY: Record<
+  Fault["kind"],
+  { title: string; body: string; retry: string | null }
+> = {
+  "permission-denied": {
+    title: "Camera access blocked",
+    body: "Your browser is blocking the camera for this site. Open the padlock in the address bar, allow Camera, then try again.",
+    retry: "Try camera again",
+  },
+  "no-camera": {
+    title: "No camera found",
+    body: "We couldn't find a camera on this device. You can upload a clip you've already filmed instead.",
+    retry: null,
+  },
+  "camera-busy": {
+    title: "Camera already in use",
+    body: "Another app or tab is using the camera. Close it (video calls are the usual culprit) and try again.",
+    retry: "Try camera again",
+  },
+  "insecure-context": {
+    title: "Camera needs a secure connection",
+    body: "Browsers only allow camera access over HTTPS or on localhost. Open this page over HTTPS to record.",
+    retry: null,
+  },
+  "model-failed": {
+    title: "Couldn't load the pose model",
+    body: "The model download didn't complete. Check your connection and retry — or enter your reps manually.",
+    retry: "Retry",
+  },
+  "clip-failed": {
+    title: "Couldn't play that clip",
+    body: "The file didn't decode. Try an MP4 or WebM recorded on your phone.",
+    retry: null,
+  },
+  other: {
+    title: "Camera unavailable",
+    body: "Something stopped the camera from starting.",
+    retry: "Try again",
+  },
+};
+
+/** Live coaching for a degraded-but-running signal. */
+const QUALITY_COPY: Partial<Record<PoseQuality, string>> = {
+  "no-person": "No one in frame — step back so your whole body is visible.",
+  "low-visibility": "Hard to see you. Add light in front of you, not behind.",
+  stalled: "Tracking paused because this tab went to the background.",
 };
 
 export interface PoseStudioProps {
@@ -52,12 +151,25 @@ export default function PoseStudio({
   const trackerRef = useRef<Tracker | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [source, setSource] = useState<Source | null>(null);
   const [hasFrames, setHasFrames] = useState(false);
   const [running, setRunning] = useState(false);
+  const [counting, setCounting] = useState(false);
   const [status, setStatus] = useState<TrackerLoadStatus>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [fault, setFault] = useState<Fault | null>(null);
+  const [quality, setQuality] = useState<PoseQuality>("ok");
+  const [repFlash, setRepFlash] = useState(0);
+  const [lastRep, setLastRep] = useState(0);
+  const reducedMotion = useReducedMotion();
+
+  // Latest callbacks in refs: the tracker subscription is created once per run,
+  // and must not be torn down because a parent re-rendered.
+  const onPartialRef = useRef(onPartial);
+  onPartialRef.current = onPartial;
+  /** Latest coaching detail, merged into each partial as it is emitted. */
+  const detailRef = useRef<Partial<LivePartial>>({});
 
   const setRun = useCallback(
     (v: boolean) => {
@@ -81,6 +193,7 @@ export default function PoseStudio({
   // Cleanup on unmount.
   useEffect(() => {
     return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       unsubRef.current?.();
       void trackerRef.current?.stop().catch(() => {});
       stopStream();
@@ -88,34 +201,41 @@ export default function PoseStudio({
   }, [stopStream]);
 
   const useWebcam = useCallback(async () => {
-    setError(null);
+    setFault(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setFault(
+        typeof window !== "undefined" && !window.isSecureContext
+          ? { kind: "insecure-context" }
+          : { kind: "no-camera" },
+      );
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: 960 } },
         audio: false,
       });
       const v = videoRef.current;
-      if (!v) return;
+      if (!v) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       v.srcObject = stream;
       v.muted = true;
       await v.play();
       setSource("webcam");
       setHasFrames(true);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Camera unavailable: ${err.message}`
-          : "Camera unavailable.",
-      );
+      setFault(classifyCameraError(err));
     }
   }, []);
 
   const onPickFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    setError(null);
+    setFault(null);
     const file = e.target.files?.[0];
     const v = videoRef.current;
     if (!file || !v) return;
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    stopStream();
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
     v.srcObject = null;
@@ -124,7 +244,7 @@ export default function PoseStudio({
     v.loop = false;
     setSource("upload");
     setHasFrames(true);
-  }, []);
+  }, [stopStream]);
 
   const stopTracking = useCallback(async () => {
     const tracker = trackerRef.current;
@@ -140,39 +260,80 @@ export default function PoseStudio({
     unsubRef.current = null;
     trackerRef.current = null;
     setRun(false);
+    setCounting(false);
     setStatus("stopped");
     onFinal({ value: result.value, unit: result.unit, evidence });
   }, [onFinal, setRun]);
 
-  const startTracking = useCallback(async () => {
+  /** Build the tracker and wire it up, but don't start counting yet. */
+  const beginRun = useCallback(() => {
     const v = videoRef.current;
     const c = canvasRef.current;
     if (!v || !c) return;
-    setError(null);
+    setFault(null);
+    setQuality("ok");
+    setLastRep(0);
 
     const tracker = createTracker("browser_model", {
       unit,
       exercise,
       video: v,
       overlayCanvas: c,
+      // The webcam preview is CSS-mirrored for a natural selfie view, so the
+      // overlay has to be mirrored to match.
+      mirror: source === "webcam",
+      reducedMotion,
       onStatus: (s, detail) => {
         setStatus(s);
-        if (s === "error" && detail) setError(detail);
+        if (s === "error" && detail) {
+          setFault({ kind: "model-failed", detail });
+        }
       },
-      onError: (err) => setError(err.message),
+      onError: (err) => setFault({ kind: "model-failed", detail: err.message }),
+      onRep: (rep) => {
+        setLastRep(rep);
+        if (reducedMotion) return;
+        setRepFlash(rep);
+        if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = setTimeout(() => setRepFlash(0), 420);
+      },
+      // Coaching detail arrives on its own channel. It is merged into the
+      // partial below rather than emitted directly, so it can never overwrite
+      // the authoritative rep count / elapsed time.
+      onPoseDetail: (d) => {
+        setQuality(d.quality);
+        detailRef.current = {
+          depth: d.depth,
+          atBottom: d.atBottom,
+          phase: d.phase,
+          poseQuality: d.quality,
+          meanDepth: d.form.meanDepth,
+          meanTempoMs: d.form.meanTempoMs,
+        };
+      },
     });
     trackerRef.current = tracker;
 
     unsubRef.current = tracker.subscribe((p) => {
-      onPartial({
+      onPartialRef.current({
         value: p.value,
         confidence: p.confidence ?? 0,
         elapsedMs: p.elapsedMs,
         state: p.state,
+        ...detailRef.current,
       });
     });
 
-    // For an uploaded clip, restart from the top and auto-stop at the end.
+    setRun(true);
+  }, [exercise, unit, source, reducedMotion, setRun]);
+
+  /** Countdown finished (or was skipped) — actually start counting. */
+  const startCounting = useCallback(async () => {
+    const tracker = trackerRef.current;
+    const v = videoRef.current;
+    if (!tracker || !v) return;
+    setCounting(true);
+
     if (source === "upload") {
       try {
         v.currentTime = 0;
@@ -180,15 +341,55 @@ export default function PoseStudio({
         /* ignore */
       }
       v.onended = () => void stopTracking();
-      await v.play().catch(() => setError("Couldn't play the clip."));
+      await v.play().catch(() => setFault({ kind: "clip-failed" }));
     }
-
     tracker.start();
-    setRun(true);
-  }, [exercise, unit, source, onPartial, setRun, stopTracking]);
+  }, [source, stopTracking]);
+
+  /** Abandon a run that hasn't started counting (e.g. during the countdown). */
+  const cancelRun = useCallback(() => {
+    unsubRef.current?.();
+    unsubRef.current = null;
+    void trackerRef.current?.stop().catch(() => {});
+    trackerRef.current = null;
+    setRun(false);
+    setCounting(false);
+  }, [setRun]);
+
+  // A backgrounded tab throttles rAF to a stop. Detect it, tell the user, and
+  // resume cleanly when they come back rather than leaving a frozen count.
+  useEffect(() => {
+    if (!counting) return;
+    const onVisibility = () => {
+      const tracker = trackerRef.current;
+      if (!tracker) return;
+      if (document.hidden) {
+        tracker.checkStalled?.();
+        setQuality("stalled");
+      } else {
+        tracker.resumeFromStall?.();
+        setQuality("ok");
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [counting]);
 
   const how = HOWTO[exercise];
-  const loadingModel = running && (status === "loading-model" || status === "idle");
+  const loadingModel = counting && (status === "loading-model" || status === "idle");
+  const faultCopy = fault ? FAULT_COPY[fault.kind] : null;
+  const qualityMsg = counting ? QUALITY_COPY[quality] : undefined;
+
+  const retryFault = useCallback(() => {
+    if (!fault) return;
+    if (fault.kind === "model-failed") {
+      setFault(null);
+      void startCounting();
+      return;
+    }
+    setFault(null);
+    void useWebcam();
+  }, [fault, startCounting, useWebcam]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -235,11 +436,59 @@ export default function PoseStudio({
           muted
           controls={source === "upload" && !running}
           className="block h-auto w-full"
+          // Selfie view reads as a mirror; an uploaded clip must not be flipped.
+          style={source === "webcam" ? { transform: "scaleX(-1)" } : undefined}
         />
         <canvas
           ref={canvasRef}
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
+
+        {/* Rep counter HUD */}
+        {counting && (
+          <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2">
+            <span
+              className={
+                "rounded-md bg-overlay/70 px-3 py-1.5 font-mono text-3xl font-bold tabular-nums text-brand backdrop-blur-sm transition-transform " +
+                (repFlash > 0 && !reducedMotion ? "scale-125" : "scale-100")
+              }
+            >
+              {lastRep}
+            </span>
+            <span className="rounded-md bg-overlay/70 px-2 py-1 text-xs uppercase tracking-wider text-ink-muted backdrop-blur-sm">
+              {unit}
+            </span>
+          </div>
+        )}
+
+        {/* Rep flash ring */}
+        {repFlash > 0 && !reducedMotion && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-lg ring-4 ring-inset ring-brand/70"
+          />
+        )}
+
+        {/* Live quality coaching */}
+        {qualityMsg && (
+          <div
+            role="status"
+            className="absolute inset-x-3 bottom-3 rounded-md bg-overlay/85 px-3 py-2 text-center text-sm text-ink backdrop-blur-sm"
+          >
+            {qualityMsg}
+          </div>
+        )}
+
+        {/* 3-2-1 */}
+        {running && !counting && !fault && (
+          <GetReadyCountdown
+            onDone={() => void startCounting()}
+            onSkip={() => void startCounting()}
+            reducedMotion={reducedMotion}
+            hint={how.ready}
+          />
+        )}
+
         {loadingModel && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/60">
             <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm text-ink">
@@ -250,7 +499,7 @@ export default function PoseStudio({
         )}
       </div>
 
-      {!hasFrames && (
+      {!hasFrames && !fault && (
         <div className="flex items-start gap-3 rounded-lg border border-line bg-surface-2 p-4">
           <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-text">
             <IconTarget className="h-[18px] w-[18px]" />
@@ -262,34 +511,73 @@ export default function PoseStudio({
         </div>
       )}
 
-      {error && (
+      {/* Named fault + its specific recovery */}
+      {fault && faultCopy && (
         <div
           role="alert"
-          className="rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2.5 text-sm text-danger-text"
+          className="flex flex-col gap-3 rounded-lg border border-danger/40 bg-danger-soft px-4 py-3"
         >
-          {error}
+          <div>
+            <p className="text-sm font-semibold text-danger-text">{faultCopy.title}</p>
+            <p className="mt-0.5 text-sm text-ink-muted">{faultCopy.body}</p>
+            {fault.kind === "model-failed" && (
+              <p className="mt-1 font-mono text-xs text-ink-subtle">{fault.detail}</p>
+            )}
+            {fault.kind === "other" && (
+              <p className="mt-1 font-mono text-xs text-ink-subtle">{fault.detail}</p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {faultCopy.retry && (
+              <Button size="sm" variant="outline" onClick={retryFault}>
+                {faultCopy.retry}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Upload a clip instead
+            </Button>
+          </div>
         </div>
       )}
 
       {/* Transport */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {!running ? (
           <Button
-            onClick={startTracking}
+            onClick={beginRun}
             disabled={!hasFrames}
             iconLeft={<IconStopwatch />}
           >
             Start tracking
           </Button>
-        ) : (
+        ) : counting ? (
           <Button variant="danger" onClick={() => void stopTracking()}>
             Stop &amp; count
           </Button>
+        ) : (
+          <Button variant="outline" onClick={cancelRun}>
+            Cancel
+          </Button>
         )}
-        {running && status === "running" && (
+        {counting && status === "running" && quality === "ok" && (
           <Badge variant="brand" size="sm" dot mono>
             tracking
           </Badge>
+        )}
+        {counting && quality !== "ok" && (
+          <Badge variant="danger" size="sm" dot mono>
+            {quality === "stalled" ? "paused" : "signal lost"}
+          </Badge>
+        )}
+        {!running && lastRep > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-sm text-success-text">
+            <IconCheck className="h-4 w-4" />
+            {lastRep} counted
+          </span>
         )}
       </div>
     </div>

@@ -27,6 +27,29 @@ export type { AvatarProps, AvatarSize } from "./Avatar";
 export { StakeMeter } from "./StakeMeter";
 export type { StakeMeterProps } from "./StakeMeter";
 
+export { AvatarStack } from "./AvatarStack";
+export type { AvatarStackProps, AvatarStackEntry } from "./AvatarStack";
+
+export { PotMeter } from "./PotMeter";
+export type { PotMeterProps, PotMeterSize } from "./PotMeter";
+
+export { OddsPill, formatOdds } from "./OddsPill";
+export type {
+  OddsPillProps,
+  OddsFormat,
+  OddsPillSize,
+  OddsDirection,
+} from "./OddsPill";
+
+export { StatTile } from "./StatTile";
+export type { StatTileProps, StatSentiment, StatTileSize } from "./StatTile";
+
+export { LiveDot } from "./LiveDot";
+export type { LiveDotProps, LiveDotVariant, LiveDotSize } from "./LiveDot";
+
+export { Countdown, formatCountdown } from "./Countdown";
+export type { CountdownProps, CountdownSize, CountdownTone } from "./Countdown";
+
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
 

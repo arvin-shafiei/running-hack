@@ -11,17 +11,31 @@ import (
 	"github.com/arvin-shafiei/running-hack/backend/internal/store"
 )
 
+// BetSettler resolves the spectator betting pool attached to a lobby. It is a
+// narrow port so LobbyService drives bet settlement without depending on the
+// whole BetService, and so a lobby with no betting layer wired still settles.
+type BetSettler interface {
+	SettleLobby(lobbyID, winnerUserID string) error
+	VoidLobby(lobbyID string) error
+}
+
 // LobbyService owns the lobby lifecycle: create, join, leave, lock, submit
 // results, and settle. It also debits/credits wallets and writes the ledger.
 type LobbyService struct {
 	store store.Store
 	clock platform.Clock
 	idgen platform.IDGen
+	bets  BetSettler // optional; nil until AttachBets is called
 }
 
 func NewLobbyService(s store.Store, c platform.Clock, id platform.IDGen) *LobbyService {
 	return &LobbyService{store: s, clock: c, idgen: id}
 }
+
+// AttachBets wires the spectator betting pool into the lobby lifecycle. It is a
+// setter rather than a constructor argument because the two services reference
+// each other; the composition root builds both, then links them.
+func (s *LobbyService) AttachBets(b BetSettler) { s.bets = b }
 
 // CreateLobbyInput carries the fields accepted by Create.
 type CreateLobbyInput struct {
@@ -261,6 +275,14 @@ func (s *LobbyService) Leave(userID, lobbyID string) (*domain.Lobby, error) {
 	if err := s.store.Lobbies().Update(lobby); err != nil {
 		return nil, err
 	}
+
+	// A cancelled lobby will never produce a winner, so any spectator money
+	// riding on it must go straight back.
+	if lobby.Status == domain.LobbyCancelled && s.bets != nil {
+		if err := s.bets.VoidLobby(lobby.ID); err != nil {
+			return nil, err
+		}
+	}
 	return lobby, nil
 }
 
@@ -363,6 +385,14 @@ func (s *LobbyService) Settle(userID, lobbyID string) (*domain.Lobby, error) {
 	lobby.Status = domain.LobbySettled
 	if err := s.store.Lobbies().Update(lobby); err != nil {
 		return nil, err
+	}
+
+	// Spectator bets resolve against the same winner, in the same call, so the
+	// pool can never be left open on a settled lobby.
+	if s.bets != nil {
+		if err := s.bets.SettleLobby(lobby.ID, winner.UserID); err != nil {
+			return nil, err
+		}
 	}
 	return lobby, nil
 }

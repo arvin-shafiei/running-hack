@@ -6,6 +6,13 @@
  * at ~1 Hz so the whole flow is testable in dev without a real GPS signal.
  *
  * Backs `trackingMode: "browser_model"` for `exercise: "run"`.
+ *
+ * ## Honesty rule
+ * A 50-metre fix cannot produce a trustworthy pace, so this tracker never
+ * pretends otherwise: fixes worse than `MAX_ACCURACY_M` are dropped entirely,
+ * pace is withheld until enough *good* fixes have accumulated, and the current
+ * signal grade is published to the UI so it can say "acquiring" rather than
+ * render a confident-looking number built on noise.
  */
 
 import type { Evidence, Result } from "../types";
@@ -27,6 +34,37 @@ import {
 const MAX_ACCURACY_M = 40;
 /** Reject implausible jumps between fixes (m/s) — teleport/glitch guard. */
 const MAX_SPEED_MPS = 12;
+/** At or below this accuracy (m) the signal is genuinely good. */
+const GOOD_ACCURACY_M = 12;
+/** Good fixes required before we're willing to show a pace at all. */
+const MIN_FIXES_FOR_PACE = 4;
+/** No fix for this long (ms) means the signal has dropped out. */
+const SIGNAL_TIMEOUT_MS = 12_000;
+
+/** How much the current GPS signal can be trusted. */
+export type GeoQuality =
+  | "acquiring"
+  | "good"
+  | "weak"
+  | "lost"
+  | "denied"
+  | "unavailable";
+
+/** Live GPS detail published alongside the standard partial. */
+export interface GeoLiveDetail {
+  quality: GeoQuality;
+  /** Accuracy of the most recent accepted fix, in metres (null before any). */
+  accuracyM: number | null;
+  /** Accepted fixes so far. */
+  fixCount: number;
+  /** Fixes rejected for being too inaccurate. */
+  rejectedCount: number;
+  /**
+   * Pace in min/unit, or null when we don't trust it yet. The UI must render
+   * null as "—", never as a number.
+   */
+  paceMinPerUnit: number | null;
+}
 
 export class RunTracker implements Tracker {
   static readonly isAvailable =
@@ -38,17 +76,22 @@ export class RunTracker implements Tracker {
   private readonly track: GeoPoint[];
   private readonly onStatus?: TrackerConfig["onStatus"];
   private readonly onError?: TrackerConfig["onError"];
+  private readonly onDetail?: (d: GeoLiveDetail) => void;
 
   private state: TrackerState = "idle";
   private startedAt: number | null = null;
   private stoppedAtMs = 0;
   private meters = 0;
   private sampleCount = 0;
+  private rejectedCount = 0;
   private accSum = 0;
+  private lastAccuracy: number | null = null;
+  private lastFixAt: number | null = null;
   private last: GeoPoint | null = null;
   private watchId: number | null = null;
   private simTimer: ReturnType<typeof setInterval> | null = null;
   private simIndex = 0;
+  private fatal: GeoQuality | null = null;
   private subscribers = new Set<(p: TrackerPartial) => void>();
 
   constructor(config: TrackerConfig) {
@@ -58,6 +101,7 @@ export class RunTracker implements Tracker {
     this.track = config.simulateTrack ?? SIMULATED_RUN_TRACK;
     this.onStatus = config.onStatus;
     this.onError = config.onError;
+    this.onDetail = config.onGeoDetail;
   }
 
   start(): void {
@@ -66,9 +110,13 @@ export class RunTracker implements Tracker {
     this.startedAt = Date.now();
     this.meters = 0;
     this.sampleCount = 0;
+    this.rejectedCount = 0;
     this.accSum = 0;
+    this.lastAccuracy = null;
+    this.lastFixAt = null;
     this.last = null;
     this.simIndex = 0;
+    this.fatal = null;
     this.emit();
 
     if (this.simulate) {
@@ -78,9 +126,13 @@ export class RunTracker implements Tracker {
     }
 
     if (!RunTracker.isAvailable) {
-      const err = new Error("Geolocation is not available in this browser.");
+      this.fatal = "unavailable";
+      const err = new Error(
+        "This browser can't provide your location. Use “Simulate a run” to try the flow, or record the distance manually.",
+      );
       this.onStatus?.("error", err.message);
       this.onError?.(err);
+      this.emit();
       return;
     }
 
@@ -96,9 +148,19 @@ export class RunTracker implements Tracker {
         });
       },
       (err) => {
-        const e = new Error(err.message || "Location permission denied.");
-        this.onStatus?.("error", e.message);
+        // Map the raw PositionError onto something a runner can act on.
+        this.fatal =
+          err.code === err.PERMISSION_DENIED ? "denied" : "unavailable";
+        const message =
+          err.code === err.PERMISSION_DENIED
+            ? "Location permission was denied. Enable location for this site in your browser settings, then start again."
+            : err.code === err.TIMEOUT
+              ? "Couldn't get a GPS fix in time. Move somewhere with a clearer view of the sky and try again."
+              : "Your location is unavailable right now. Try again outdoors, or use “Simulate a run”.";
+        const e = new Error(message);
+        this.onStatus?.("error", message);
         this.onError?.(e);
+        this.emit();
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
     );
@@ -122,10 +184,17 @@ export class RunTracker implements Tracker {
 
   private ingest(fix: GeoPoint): void {
     if (this.state !== "running") return;
-    if ((fix.accuracy ?? 0) > MAX_ACCURACY_M) return; // too noisy to trust
+    if ((fix.accuracy ?? 0) > MAX_ACCURACY_M) {
+      // Too noisy to trust — count it so the UI can explain the silence.
+      this.rejectedCount += 1;
+      this.emit();
+      return;
+    }
 
     this.sampleCount += 1;
     this.accSum += fix.accuracy ?? MAX_ACCURACY_M;
+    this.lastAccuracy = fix.accuracy ?? null;
+    this.lastFixAt = Date.now();
 
     if (this.last) {
       const d = haversineMeters(this.last, fix);
@@ -145,6 +214,19 @@ export class RunTracker implements Tracker {
     const avgAcc = this.accSum / this.sampleCount;
     // 5 m accuracy → ~0.9; 40 m → ~0.0
     return Math.max(0, Math.min(1, 1 - (avgAcc - 5) / 35));
+  }
+
+  /** Current signal grade — drives the UI's honesty about pace. */
+  private get quality(): GeoQuality {
+    if (this.fatal) return this.fatal;
+    if (this.sampleCount === 0) return "acquiring";
+    if (this.lastFixAt != null && Date.now() - this.lastFixAt > SIGNAL_TIMEOUT_MS) {
+      return "lost";
+    }
+    if (this.sampleCount < MIN_FIXES_FOR_PACE) return "acquiring";
+    return (this.lastAccuracy ?? MAX_ACCURACY_M) <= GOOD_ACCURACY_M
+      ? "good"
+      : "weak";
   }
 
   async stop(): Promise<Result> {
@@ -174,6 +256,11 @@ export class RunTracker implements Tracker {
         distanceMeters: Math.round(this.meters),
         confidence: Number(this.confidence.toFixed(3)),
         sampleCount: this.sampleCount,
+        rejectedFixes: this.rejectedCount,
+        meanAccuracyM:
+          this.sampleCount > 0
+            ? Number((this.accSum / this.sampleCount).toFixed(1))
+            : null,
         durationMs: this.stoppedAtMs,
         simulated: this.simulate,
         source: this.simulate ? "simulated-track" : "navigator.geolocation",
@@ -189,9 +276,20 @@ export class RunTracker implements Tracker {
     };
   }
 
-  /** Live pace (min per unit) for the UI; null until enough distance. */
+  /**
+   * Live pace (min per unit) for the UI, or null when it would be a lie —
+   * before enough good fixes, or once the signal has dropped out.
+   */
   currentPace(): number | null {
-    return pace(this.meters, this.startedAt ? Date.now() - this.startedAt : 0, this.distanceUnit);
+    const q = this.quality;
+    if (q === "acquiring" || q === "lost" || q === "denied" || q === "unavailable") {
+      return null;
+    }
+    return pace(
+      this.meters,
+      this.startedAt ? Date.now() - this.startedAt : 0,
+      this.distanceUnit,
+    );
   }
 
   private snapshot(): TrackerPartial {
@@ -207,5 +305,12 @@ export class RunTracker implements Tracker {
   private emit(): void {
     const snap = this.snapshot();
     this.subscribers.forEach((cb) => cb(snap));
+    this.onDetail?.({
+      quality: this.quality,
+      accuracyM: this.lastAccuracy,
+      fixCount: this.sampleCount,
+      rejectedCount: this.rejectedCount,
+      paceMinPerUnit: this.currentPace(),
+    });
   }
 }

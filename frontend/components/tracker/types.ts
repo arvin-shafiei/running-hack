@@ -1,6 +1,7 @@
 /** Shared shapes passed between TrackerPanel and its studio components. */
 
 import type { Evidence } from "@/lib/types";
+import type { GeoQuality, PoseQuality } from "@/lib/trackers";
 
 /** A live reading rendered by TrackerPanel while a studio is tracking. */
 export interface LivePartial {
@@ -10,8 +11,29 @@ export interface LivePartial {
   confidence: number;
   elapsedMs: number;
   state: string;
-  /** live pace in min/unit, for run mode. */
+  /**
+   * Live pace in min/unit, for run mode. `null` means "not trustworthy yet" —
+   * render an em-dash, never a number.
+   */
   paceMinPerUnit?: number | null;
+
+  /* -- pose-only coaching detail -- */
+  /** Rep-cycle progress 0..1; 1 = at full depth. */
+  depth?: number;
+  /** True while held at the confirmed bottom/open position. */
+  atBottom?: boolean;
+  /** Coaching phase, e.g. "lowering". */
+  phase?: string;
+  /** Mean depth across counted reps, 0..1. */
+  meanDepth?: number | null;
+  /** Mean rep tempo in ms. */
+  meanTempoMs?: number | null;
+
+  /* -- signal health -- */
+  poseQuality?: PoseQuality;
+  geoQuality?: GeoQuality;
+  /** Accuracy of the latest accepted GPS fix, in metres. */
+  accuracyM?: number | null;
 }
 
 /** The finished measurement a studio hands back on stop. */

@@ -13,6 +13,8 @@ import type {
   ApiErrorCode,
   ApiErrorEnvelope,
   AuthPayload,
+  Bet,
+  BetMutationPayload,
   Challenge,
   CreateChallengeInput,
   CreateLobbyInput,
@@ -20,11 +22,14 @@ import type {
   DepositInput,
   JoinLobbyInput,
   JoinRandomInput,
+  LobbyBetsPayload,
   LobbyQuery,
   Lobby,
+  PlaceBetInput,
   SubmitResultInput,
   Transaction,
   User,
+  UserBetsPayload,
   Verification,
   VoteInput,
   WalletPayload,
@@ -250,6 +255,9 @@ export const api = {
           opts,
         )
       ).transactions,
+    /** GET /api/v1/users/{id}/bets -> { bets, summary } */
+    bets: (id: string, opts?: RequestOptions) =>
+      send<UserBetsPayload>(`${API_V1}/users/${id}/bets`, "GET", undefined, opts),
   },
 
   wallet: {
@@ -390,6 +398,30 @@ export const api = {
         )
       ).lobby,
 
+    bets: {
+      /**
+       * GET /api/v1/lobbies/{id}/bets -> { bets, pool }
+       *
+       * Unauthenticated, like the lobby read it mirrors — the odds board is
+       * public so spectators can size up a lobby before signing in.
+       */
+      list: (lobbyId: string, opts?: RequestOptions) =>
+        send<LobbyBetsPayload>(
+          `${API_V1}/lobbies/${lobbyId}/bets`,
+          "GET",
+          undefined,
+          opts,
+        ),
+      /** POST /api/v1/lobbies/{id}/bets -> { bet, pool } (pool is recomputed) */
+      place: (lobbyId: string, input: PlaceBetInput, opts?: RequestOptions) =>
+        send<BetMutationPayload>(
+          `${API_V1}/lobbies/${lobbyId}/bets`,
+          "POST",
+          input,
+          opts,
+        ),
+    },
+
     verifications: {
       /** GET /api/v1/lobbies/{id}/verifications -> { verifications } */
       list: async (lobbyId: string, opts?: RequestOptions) =>
@@ -416,6 +448,16 @@ export const api = {
           )
         ).verification,
     },
+  },
+
+  bets: {
+    /** GET /api/v1/bets/{id} -> { bet } */
+    get: async (id: string, opts?: RequestOptions) =>
+      (await send<{ bet: Bet }>(`${API_V1}/bets/${id}`, "GET", undefined, opts))
+        .bet,
+    /** DELETE /api/v1/bets/{id} -> { bet, pool } — void your own open bet. */
+    cancel: (id: string, opts?: RequestOptions) =>
+      send<BetMutationPayload>(`${API_V1}/bets/${id}`, "DELETE", undefined, opts),
   },
 
   verifications: {

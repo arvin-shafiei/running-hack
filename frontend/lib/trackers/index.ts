@@ -9,6 +9,8 @@
 
 import type { Evidence, Result, TrackingMode } from "../types";
 import type { GeoPoint } from "./geo";
+import type { PoseLiveDetail } from "./PoseTracker";
+import type { GeoLiveDetail } from "./RunTracker";
 
 /** Which concrete activity a `browser_model` tracker measures. */
 export type ExerciseKind = "pushup" | "starjump" | "run";
@@ -53,6 +55,14 @@ export interface Tracker {
    * the honor tracker does not.
    */
   getEvidence?(): Evidence | undefined;
+  /**
+   * Optional: report whether the measurement loop has stalled (a backgrounded
+   * tab throttles `requestAnimationFrame` to a halt). Frame-loop trackers
+   * implement this; GPS and honor trackers do not.
+   */
+  checkStalled?(): boolean;
+  /** Optional: resume a loop that stalled while the tab was hidden. */
+  resumeFromStall?(): void;
 }
 
 export interface TrackerConfig {
@@ -84,15 +94,36 @@ export interface TrackerConfig {
   /** Distance unit for run tracking (default "miles"). */
   distanceUnit?: "miles" | "km";
 
+  /** Mirror the skeleton overlay to match a CSS-flipped selfie-view video. */
+  mirror?: boolean;
+  /**
+   * Suppress glow/flash flourishes. Canvas drawing bypasses the global
+   * `prefers-reduced-motion` CSS rule, so the studio passes the match in.
+   */
+  reducedMotion?: boolean;
+
   /* lifecycle callbacks (used by the studio UIs; optional) */
   onStatus?: (status: TrackerLoadStatus, detail?: string) => void;
   onError?: (err: Error) => void;
+  /** Fires once per newly counted rep, with the new total. */
+  onRep?: (rep: number) => void;
+  /** Live pose coaching detail (depth, phase, quality, form). */
+  onPoseDetail?: (detail: PoseLiveDetail) => void;
+  /** Live GPS signal detail for run tracking. */
+  onGeoDetail?: (detail: GeoLiveDetail) => void;
 }
 
 export { HonorTracker } from "./HonorTracker";
 export { BrowserModelTracker, TrackerNotImplementedError } from "./BrowserModelTracker";
 export { PoseTracker } from "./PoseTracker";
+export type { PoseLiveDetail, PoseQuality } from "./PoseTracker";
 export { RunTracker } from "./RunTracker";
+export type { GeoLiveDetail, GeoQuality } from "./RunTracker";
+export type {
+  FormReport,
+  RepSample,
+  RepCounter,
+} from "./pose/repCounters";
 export type { GeoPoint } from "./geo";
 export {
   haversineMeters,

@@ -10,20 +10,14 @@ import type {
   CreateChallengeInput,
   TrackingMode,
 } from "@/lib/types";
-import { Badge, Button, Card, Skeleton } from "@/components/ui";
+import { Button, Card, Skeleton } from "@/components/ui";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/EmptyState";
-import {
-  IconArrowRight,
-  IconCheck,
-  IconPlus,
-  IconTarget,
-} from "@/components/ui/icons";
+import { IconCheck, IconPlus, IconTarget } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import {
   challengeTypeLabel,
   trackingModeLabel,
-  winRuleLabel,
 } from "@/components/lobby/meta";
 import {
   ErrorBanner,
@@ -32,6 +26,8 @@ import {
   PageHeader,
   SignInGate,
 } from "@/components/lobby/ui";
+import { Reveal } from "@/components/motion";
+import { ChallengeCard } from "./ChallengeCard";
 
 const TYPE_OPTIONS: ChallengeType[] = ["pushup", "run", "plank", "custom"];
 const UNIT_OPTIONS: ChallengeUnit[] = ["reps", "miles", "seconds"];
@@ -168,17 +164,17 @@ export default function ChallengesPage() {
         description="Definitions of the activities lobbies compete on. Each sets a unit and whether higher or lower wins."
       />
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        {/* List */}
-        <div className="flex flex-col gap-4">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+        {/* Library — the art series, two-up once there's room. */}
+        <div>
           {loadError ? (
             <ErrorState message={loadError} onRetry={load} />
           ) : challenges === null ? (
-            <>
+            <div className="grid gap-4 sm:grid-cols-2">
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} height={140} radius="rounded-lg" />
+                <Skeleton key={i} height={320} radius="rounded-lg" />
               ))}
-            </>
+            </div>
           ) : challenges.length === 0 ? (
             <EmptyState
               icon={<IconTarget />}
@@ -186,44 +182,22 @@ export default function ChallengesPage() {
               description="Define the first challenge with the form — then anyone can start a lobby on it."
             />
           ) : (
-            challenges.map((c) => (
-              <Card key={c.id} padding="md" className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="brand" size="sm">
-                        {challengeTypeLabel(c.type)}
-                      </Badge>
-                      <span className="font-mono text-xs text-ink-subtle">
-                        {c.unit}
-                      </span>
-                    </div>
-                    <h3 className="mt-2 font-display text-lg font-bold text-ink-strong">
-                      {c.title}
-                    </h3>
-                  </div>
-                  <Badge variant="neutral" size="sm">
-                    {winRuleLabel(c)}
-                  </Badge>
-                </div>
-                <p className="text-sm leading-relaxed text-ink-muted">
-                  {c.description}
-                </p>
-                <div className="flex items-center justify-between border-t border-line-subtle pt-3">
-                  <span className="text-xs text-ink-subtle">
-                    {trackingModeLabel(c.trackingMode)}
-                  </span>
-                  <Button
-                    href={`/lobbies/new?challenge=${c.id}`}
-                    variant="ghost"
-                    size="sm"
-                    iconRight={<IconArrowRight />}
-                  >
-                    Start a lobby
-                  </Button>
-                </div>
-              </Card>
-            ))
+            <>
+              <p className="mb-4 text-sm text-ink-muted">
+                <span className="font-mono tabular-nums text-ink">
+                  {challenges.length}
+                </span>{" "}
+                {challenges.length === 1 ? "definition" : "definitions"} in the
+                library.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {challenges.map((c, i) => (
+                  <Reveal key={c.id} index={i} step={55}>
+                    <ChallengeCard challenge={c} />
+                  </Reveal>
+                ))}
+              </div>
+            </>
           )}
         </div>
 

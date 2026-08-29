@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Avatar, Badge, Card, Money, StakeMeter } from "@/components/ui";
 import { IconStopwatch, IconUsers } from "@/components/ui/icons";
@@ -8,6 +9,7 @@ import {
   lobbyStatusVariant,
   statusLabel,
 } from "./meta";
+import { artForChallenge } from "./art";
 
 /**
  * LobbyCard — one open lobby in the browse grid. Links into the room. Member
@@ -24,6 +26,7 @@ export function LobbyCard({
   const joined = lobby.members.length;
   const shownAvatars = lobby.members.slice(0, 5);
   const overflow = joined - shownAvatars.length;
+  const art = artForChallenge(challenge);
 
   return (
     <Link
@@ -31,7 +34,26 @@ export function LobbyCard({
       className="group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
       aria-label={`Open lobby ${lobby.name}`}
     >
-      <Card interactive padding="md" className="flex h-full flex-col">
+      <Card
+        interactive
+        padding="none"
+        className="flex h-full flex-col overflow-hidden"
+      >
+        {/* Challenge art: a wide crop of the square source, anchored on the
+            subject (~58% height) and left unscaled — zooming in pushes the lit
+            figure out of the plate and leaves only dark floor. */}
+        <div className="relative h-32 w-full shrink-0 overflow-hidden border-b border-line bg-canvas">
+          <Image
+            src={art.src}
+            alt={art.alt}
+            width={art.width}
+            height={art.height}
+            sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+            className="h-full w-full object-cover object-[50%_58%] transition-transform duration-500 ease-out group-hover:scale-105"
+          />
+        </div>
+
+        <div className="flex flex-1 flex-col p-5 pt-4 sm:p-6 sm:pt-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-ink-muted">
@@ -90,6 +112,7 @@ export function LobbyCard({
             </div>
             <Money pence={lobby.stakePence} tone="pot" weight="semibold" />
           </div>
+        </div>
         </div>
       </Card>
     </Link>

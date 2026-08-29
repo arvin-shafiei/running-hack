@@ -28,6 +28,7 @@ import {
   IconUsers,
 } from "@/components/ui/icons";
 import { MemberList } from "@/components/lobby/MemberList";
+import { BettingBoard } from "@/components/lobby/BettingBoard";
 import {
   ResultRecorder,
   type RecordedResult,
@@ -49,6 +50,7 @@ import {
   PageContainer,
   SignInGate,
 } from "@/components/lobby/ui";
+import { Leaderboard, ShareSheet } from "@/components/social";
 
 export default function LobbyRoomPage() {
   const params = useParams<{ id: string }>();
@@ -335,16 +337,48 @@ export default function LobbyRoomPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         {/* Main column */}
         <div className="flex flex-col gap-6">
+          {/* Live standings — ranked by the win rule, with movement arrows. */}
           <Card padding="md">
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
-                <IconUsers className="h-5 w-5 text-ink-muted" />
-                Players
+                <IconTrophy className="h-5 w-5 text-pot-text" />
+                Leaderboard
               </CardTitle>
               <span className="font-mono text-sm tabular-nums text-ink-muted">
                 {lobby.members.length}/{lobby.maxMembers}
               </span>
             </div>
+            <div className="mt-4">
+              <Leaderboard
+                members={lobby.members}
+                users={users}
+                challenge={challenge ?? undefined}
+                currentUserId={user?.id}
+                winnerUserId={lobby.winnerUserId || undefined}
+                live={
+                  lobby.status === "open" ||
+                  lobby.status === "locked" ||
+                  lobby.status === "active"
+                }
+              />
+            </div>
+          </Card>
+
+          {/* Spectator book — live pari-mutuel odds on the competitors. */}
+          <BettingBoard
+            lobby={lobby}
+            users={users}
+            viewer={user}
+            isCompetitor={isMember}
+            onWalletChanged={refresh}
+          />
+
+          {/* Roster — seats, stake status and verification state. */}
+          <Card padding="md">
+            <CardTitle className="flex items-center gap-2">
+              <IconUsers className="h-5 w-5 text-ink-muted" />
+              Seats &amp; stakes
+            </CardTitle>
             <div className="mt-4">
               <MemberList
                 members={lobby.members}
@@ -578,24 +612,9 @@ export default function LobbyRoomPage() {
             </Card>
           )}
 
-          {/* Private join code (for members/owner to share) */}
-          {lobby.visibility === "private" && isMember && lobby.joinCode && (
-            <Card padding="md">
-              <CardTitle as="h3">
-                Invite code
-              </CardTitle>
-              <p className="mt-1 text-sm text-ink-muted">
-                Share this code so friends can join your private lobby.
-              </p>
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 px-3.5 py-2.5">
-                <code className="font-mono text-base tracking-widest text-ink-strong">
-                  {lobby.joinCode}
-                </code>
-                <Badge variant="info" size="sm" mono>
-                  Private
-                </Badge>
-              </div>
-            </Card>
+          {/* Share surface — join code, link, native share sheet */}
+          {!isSettled && !isCancelled && (lobby.visibility === "public" || isMember) && (
+            <ShareSheet lobby={lobby} challengeTitle={challenge?.title} />
           )}
 
           {/* Challenge details */}

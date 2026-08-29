@@ -1,0 +1,38 @@
+[
+  {
+    "id": "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1",
+    "userId": "11111111-1111-4111-8111-111111111111",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "type": "stake",
+    "amountPence": -500,
+    "status": "settled",
+    "createdAt": "2026-08-20T10:00:00Z"
+  },
+  {
+    "id": "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2",
+    "userId": "22222222-2222-4222-8222-222222222222",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "type": "stake",
+    "amountPence": -500,
+    "status": "settled",
+    "createdAt": "2026-08-20T10:30:00Z"
+  },
+  {
+    "id": "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3",
+    "userId": "33333333-3333-4333-8333-333333333333",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "type": "bet",
+    "amountPence": -1500,
+    "status": "settled",
+    "createdAt": "2026-08-20T11:00:00Z"
+  },
+  {
+    "id": "f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4",
+    "userId": "33333333-3333-4333-8333-333333333333",
+    "lobbyId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "type": "bet",
+    "amountPence": -500,
+    "status": "settled",
+    "createdAt": "2026-08-20T11:05:00Z"
+  }
+]

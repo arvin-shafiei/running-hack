@@ -16,6 +16,7 @@ type Server struct {
 	lobbies       *service.LobbyService
 	verifications *service.VerificationService
 	wallet        *service.WalletService
+	bets          *service.BetService
 }
 
 // NewServer builds the HTTP server adapter.
@@ -27,6 +28,7 @@ func NewServer(
 	lobbies *service.LobbyService,
 	verifications *service.VerificationService,
 	wallet *service.WalletService,
+	bets *service.BetService,
 ) *Server {
 	return &Server{
 		cfg:           cfg,
@@ -36,6 +38,7 @@ func NewServer(
 		lobbies:       lobbies,
 		verifications: verifications,
 		wallet:        wallet,
+		bets:          bets,
 	}
 }
 
@@ -76,6 +79,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/lobbies/{id}/lock", requireAuth(s.lockLobby))
 	mux.HandleFunc("POST /api/v1/lobbies/{id}/result", requireAuth(s.submitResult))
 	mux.HandleFunc("POST /api/v1/lobbies/{id}/settle", requireAuth(s.settleLobby))
+
+	// Bets. The pool/odds board is an unauthenticated read like the lobby it
+	// belongs to; placing and cancelling money movements require auth.
+	mux.HandleFunc("GET /api/v1/lobbies/{id}/bets", s.listLobbyBets)
+	mux.HandleFunc("POST /api/v1/lobbies/{id}/bets", requireAuth(s.placeBet))
+	mux.HandleFunc("GET /api/v1/bets/{id}", requireAuth(s.getBet))
+	mux.HandleFunc("DELETE /api/v1/bets/{id}", requireAuth(s.cancelBet))
+	mux.HandleFunc("GET /api/v1/users/{id}/bets", requireAuth(s.getUserBets))
 
 	// Verifications.
 	mux.HandleFunc("GET /api/v1/lobbies/{id}/verifications", requireAuth(s.listVerifications))
