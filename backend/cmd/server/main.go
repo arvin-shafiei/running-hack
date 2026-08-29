@@ -29,7 +29,7 @@ func run() error {
 	cfg := platform.LoadConfig()
 
 	// Adapters.
-	st, err := jsonstore.New(cfg.DataDir, cfg.Seed)
+	st, err := jsonstore.NewWithSeedDir(cfg.DataDir, cfg.SeedDir, cfg.Seed)
 	if err != nil {
 		return err
 	}
@@ -43,9 +43,10 @@ func run() error {
 	challengeSvc := service.NewChallengeService(st, clock, idgen)
 	lobbySvc := service.NewLobbyService(st, clock, idgen)
 	verifySvc := service.NewVerificationService(st, clock, idgen)
+	walletSvc := service.NewWalletService(st, clock, idgen)
 
 	// HTTP adapter.
-	api := httpapi.NewServer(cfg, authSvc, userSvc, challengeSvc, lobbySvc, verifySvc)
+	api := httpapi.NewServer(cfg, authSvc, userSvc, challengeSvc, lobbySvc, verifySvc, walletSvc)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

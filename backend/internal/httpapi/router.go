@@ -15,6 +15,7 @@ type Server struct {
 	challenges    *service.ChallengeService
 	lobbies       *service.LobbyService
 	verifications *service.VerificationService
+	wallet        *service.WalletService
 }
 
 // NewServer builds the HTTP server adapter.
@@ -25,6 +26,7 @@ func NewServer(
 	challenges *service.ChallengeService,
 	lobbies *service.LobbyService,
 	verifications *service.VerificationService,
+	wallet *service.WalletService,
 ) *Server {
 	return &Server{
 		cfg:           cfg,
@@ -33,6 +35,7 @@ func NewServer(
 		challenges:    challenges,
 		lobbies:       lobbies,
 		verifications: verifications,
+		wallet:        wallet,
 	}
 }
 
@@ -52,6 +55,11 @@ func (s *Server) Handler() http.Handler {
 	// Users.
 	mux.HandleFunc("GET /api/v1/users/{id}", requireAuth(s.getUser))
 	mux.HandleFunc("GET /api/v1/users/{id}/transactions", requireAuth(s.getUserTransactions))
+
+	// Wallet.
+	mux.HandleFunc("POST /api/v1/wallet/deposit", requireAuth(s.walletDeposit))
+	mux.HandleFunc("POST /api/v1/wallet/withdraw", requireAuth(s.walletWithdraw))
+	mux.HandleFunc("GET /api/v1/wallet", requireAuth(s.getWallet))
 
 	// Challenges.
 	mux.HandleFunc("GET /api/v1/challenges", s.listChallenges)

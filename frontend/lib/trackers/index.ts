@@ -7,7 +7,21 @@
  * pages. Pick an implementation with `createTracker(mode, config)`.
  */
 
-import type { Result, TrackingMode } from "../types";
+import type { Evidence, Result, TrackingMode } from "../types";
+import type { GeoPoint } from "./geo";
+
+/** Which concrete activity a `browser_model` tracker measures. */
+export type ExerciseKind = "pushup" | "starjump" | "run";
+
+/** Model-load / lifecycle status a model-based tracker can report to the UI. */
+export type TrackerLoadStatus =
+  | "idle"
+  | "loading-model"
+  | "requesting-permission"
+  | "ready"
+  | "running"
+  | "stopped"
+  | "error";
 
 /** A live, in-progress reading pushed to subscribers while a tracker runs. */
 export interface TrackerPartial {
@@ -33,6 +47,12 @@ export interface Tracker {
   start(): void;
   stop(): Promise<Result>;
   subscribe(cb: (partial: TrackerPartial) => void): () => void;
+  /**
+   * Optional: raw signals packaged as `Evidence` (type `"browser_model"`) for
+   * the shadow backend / a verification request. Model trackers implement this;
+   * the honor tracker does not.
+   */
+  getEvidence?(): Evidence | undefined;
 }
 
 export interface TrackerConfig {
@@ -40,18 +60,57 @@ export interface TrackerConfig {
   unit: string;
   /** true: more is better (reps); false: less is better (time). */
   higherWins?: boolean;
+
+  /* -- browser_model options (all optional; ignored by the honor tracker) -- */
+
+  /** Which activity to measure when `trackingMode` is `browser_model`. */
+  exercise?: ExerciseKind;
+
+  /* pose (pushup / starjump) */
+  /** Frame source for pose detection (a webcam stream or an uploaded clip). */
+  video?: HTMLVideoElement;
+  /** Canvas to draw the live skeleton overlay onto (sized to the video). */
+  overlayCanvas?: HTMLCanvasElement;
+  /** Override the pose model `.task` URL (defaults to the MediaPipe CDN). */
+  modelAssetPath?: string;
+  /** Override the WASM runtime base path (defaults to a pinned CDN build). */
+  wasmBasePath?: string;
+
+  /* run (GPS) */
+  /** Replay a fixed coordinate track instead of using real geolocation. */
+  simulate?: boolean;
+  /** Override the simulated track. */
+  simulateTrack?: GeoPoint[];
+  /** Distance unit for run tracking (default "miles"). */
+  distanceUnit?: "miles" | "km";
+
+  /* lifecycle callbacks (used by the studio UIs; optional) */
+  onStatus?: (status: TrackerLoadStatus, detail?: string) => void;
+  onError?: (err: Error) => void;
 }
 
 export { HonorTracker } from "./HonorTracker";
 export { BrowserModelTracker, TrackerNotImplementedError } from "./BrowserModelTracker";
+export { PoseTracker } from "./PoseTracker";
+export { RunTracker } from "./RunTracker";
+export type { GeoPoint } from "./geo";
+export {
+  haversineMeters,
+  metersToMiles,
+  metersTo,
+  pace,
+  formatPace,
+  SIMULATED_RUN_TRACK,
+} from "./geo";
 
 import { HonorTracker } from "./HonorTracker";
 import { BrowserModelTracker } from "./BrowserModelTracker";
 
 /**
  * Resolve a tracker for a challenge's `trackingMode`. `manual` and `honor` both
- * use the `HonorTracker` (self-reported entry); `browser_model` returns the
- * placeholder until a real model is wired in.
+ * use the `HonorTracker` (self-reported entry); `browser_model` returns a real
+ * client-side model tracker — pose rep-counting for `exercise: "pushup" |
+ * "starjump"`, GPS for `exercise: "run"` (see `TrackerConfig`).
  */
 export function createTracker(
   mode: TrackingMode,

@@ -31,10 +31,11 @@ type Membership struct {
 
 // Result is a member's submitted performance for a lobby.
 type Result struct {
-	Value       float64 `json:"value"`
-	Unit        string  `json:"unit"`
-	SubmittedAt string  `json:"submittedAt"`
-	Verified    bool    `json:"verified"`
+	Value       float64   `json:"value"`
+	Unit        string    `json:"unit"`
+	SubmittedAt string    `json:"submittedAt"`
+	Verified    bool      `json:"verified"`
+	Evidence    *Evidence `json:"evidence,omitempty"` // optional proof captured client-side
 }
 
 // PotPence is the derived prize pool: the sum of all paid stakes.

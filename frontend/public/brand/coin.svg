@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Stakes pot coin">
+  <ellipse cx="24" cy="24" rx="21" ry="21" fill="#b45309"/>
+  <ellipse cx="24" cy="24" rx="18.1" ry="18.1" fill="#fbbf24"/>
+  <ellipse cx="24" cy="17.7" rx="12.2" ry="6.7" fill="#fcd34d" opacity="0.9"/>
+  <g fill="#d97706" opacity="0.92">
+    <rect x="16.4" y="21.9" width="4.2" height="8.4" rx="2.1"/>
+    <rect x="21.8" y="17.7" width="4.2" height="12.6" rx="2.1"/>
+    <rect x="27.4" y="13.9" width="4.2" height="16.4" rx="2.1"/>
+  </g>
+</svg>

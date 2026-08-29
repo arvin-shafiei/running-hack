@@ -22,13 +22,15 @@ type collection[T any] struct {
 
 // newCollection builds a collection backed by <dataDir>/<name>.json. When that
 // file is missing or empty and seed is true, it hydrates from
-// <dataDir>/seed/<name>.json and writes the seeded data through to the target.
-func newCollection[T any](dataDir, name string, idOf func(T) string, seed bool) (*collection[T], error) {
+// <seedDir>/<name>.json and writes the seeded data through to the target. seedDir
+// is independent of dataDir so a fresh mounted volume (dataDir) still seeds from
+// the image-baked seed files.
+func newCollection[T any](dataDir, seedDir, name string, idOf func(T) string, seed bool) (*collection[T], error) {
 	c := &collection[T]{
 		path: filepath.Join(dataDir, name+".json"),
 		idOf: idOf,
 	}
-	seedPath := filepath.Join(dataDir, "seed", name+".json")
+	seedPath := filepath.Join(seedDir, name+".json")
 	if err := c.load(seedPath, seed); err != nil {
 		return nil, err
 	}

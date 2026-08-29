@@ -134,11 +134,11 @@
   --overlay: rgba(4, 6, 11, 0.66);
 
   /* Elevation — offset + soft blur (never a zero-offset halo) */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
-  --shadow-md: 0 6px 18px -6px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 18px 44px -12px rgba(0, 0, 0, 0.68);
-  --shadow-xl: 0 34px 80px -20px rgba(0, 0, 0, 0.74);
-  --shadow-brand: 0 14px 40px -12px color-mix(in oklab, var(--lime-500) 55%, transparent);
+  --elev-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --elev-md: 0 6px 18px -6px rgba(0, 0, 0, 0.6);
+  --elev-lg: 0 18px 44px -12px rgba(0, 0, 0, 0.68);
+  --elev-xl: 0 34px 80px -20px rgba(0, 0, 0, 0.74);
+  --elev-brand: 0 14px 40px -12px color-mix(in oklab, var(--lime-500) 55%, transparent);
 
   /* Track/lane texture tint (subject-world background material) */
   --lane: rgba(255, 255, 255, 0.028);
@@ -192,11 +192,11 @@
   --ring: var(--lime-700);
   --overlay: rgba(12, 20, 34, 0.42);
 
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06);
-  --shadow-md: 0 8px 22px -8px rgba(16, 24, 40, 0.16);
-  --shadow-lg: 0 20px 48px -16px rgba(16, 24, 40, 0.2);
-  --shadow-xl: 0 36px 80px -24px rgba(16, 24, 40, 0.24);
-  --shadow-brand: 0 16px 40px -14px color-mix(in oklab, var(--lime-500) 60%, transparent);
+  --elev-sm: 0 1px 2px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --elev-md: 0 8px 22px -8px rgba(16, 24, 40, 0.16);
+  --elev-lg: 0 20px 48px -16px rgba(16, 24, 40, 0.2);
+  --elev-xl: 0 36px 80px -24px rgba(16, 24, 40, 0.24);
+  --elev-brand: 0 16px 40px -14px color-mix(in oklab, var(--lime-500) 60%, transparent);
 
   --lane: rgba(12, 20, 34, 0.03);
   --lane-line: rgba(109, 154, 11, 0.09);
@@ -281,16 +281,15 @@
   --radius-2xl: 28px;
 
   /* Elevation */
-  --shadow-sm: var(--shadow-sm);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
-  --shadow-xl: var(--shadow-xl);
-  --shadow-brand: var(--shadow-brand);
+  --shadow-sm: var(--elev-sm);
+  --shadow-md: var(--elev-md);
+  --shadow-lg: var(--elev-lg);
+  --shadow-xl: var(--elev-xl);
+  --shadow-brand: var(--elev-brand);
 
   /* Motion — exponential ease-out from an already-visible default */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --default-transition-duration: 200ms;
   --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 

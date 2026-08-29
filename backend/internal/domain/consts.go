@@ -31,9 +31,11 @@ const (
 	StakeForfeit  = "forfeit"
 
 	// Transaction types.
-	TxStake  = "stake"
-	TxPayout = "payout"
-	TxRefund = "refund"
+	TxStake      = "stake"
+	TxPayout     = "payout"
+	TxRefund     = "refund"
+	TxDeposit    = "deposit"
+	TxWithdrawal = "withdrawal"
 
 	// Transaction status (single-state ledger for the scaffold).
 	TxSettled = "settled"

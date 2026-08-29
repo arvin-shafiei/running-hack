@@ -72,13 +72,31 @@ func loggerMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// corsMiddleware applies the CORS policy and answers preflight requests.
+// corsMiddleware applies the CORS policy and answers preflight requests. When
+// origin is "" or "*" it is wide open: it reflects the caller's Origin (so it
+// also works for credentialed requests), falling back to "*". Safe for this app
+// because auth is a Bearer token, not cookies. (Hackathon posture — see
+// docs/DEPLOYMENT.md.)
 func corsMiddleware(origin string) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-User-Id")
+			allow := origin
+			if origin == "" || origin == "*" {
+				if reqOrigin := r.Header.Get("Origin"); reqOrigin != "" {
+					allow = reqOrigin
+				} else {
+					allow = "*"
+				}
+			}
+			w.Header().Set("Access-Control-Allow-Origin", allow)
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			// Reflect the requested headers, falling back to the common set.
+			reqHeaders := r.Header.Get("Access-Control-Request-Headers")
+			if reqHeaders == "" {
+				reqHeaders = "Authorization, Content-Type, X-User-Id"
+			}
+			w.Header().Set("Access-Control-Allow-Headers", reqHeaders)
+			w.Header().Set("Access-Control-Max-Age", "86400")
 			w.Header().Add("Vary", "Origin")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

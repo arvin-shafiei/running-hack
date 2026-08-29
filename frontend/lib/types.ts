@@ -35,11 +35,21 @@ export type VerificationStatus = "pending" | "approved" | "rejected";
 export type EvidenceType = "browser_model" | "video" | "photo" | "note";
 export type VoteDecision = "approve" | "reject";
 
-export type TransactionType = "stake" | "payout" | "refund";
+export type TransactionType =
+  | "stake"
+  | "payout"
+  | "refund"
+  | "deposit"
+  | "withdrawal";
 export type TransactionStatus = "settled";
 
 /* --------------------------------------------------------------- entities -- */
 
+/**
+ * Public account view. The backend stores a salted password hash/salt on the
+ * user, but they are NEVER serialized to the API — so they are intentionally
+ * absent from this type.
+ */
 export interface User {
   id: string;
   email: string;
@@ -73,6 +83,8 @@ export interface Result {
   unit: string;
   submittedAt: string;
   verified: boolean;
+  /** optional proof captured client-side (Wave 2 §C) */
+  evidence?: Evidence;
 }
 
 /** A user's seat in a lobby (embedded in Lobby.members). */
@@ -144,6 +156,17 @@ export interface Verification {
   resolvedAt?: string;
 }
 
+/**
+ * Non-sensitive card metadata stored on a `deposit` transaction. The full card
+ * number is never transmitted to or stored by the backend — only these fields.
+ */
+export interface CardMetadata {
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
+
 /** Wallet ledger entry — append only. */
 export interface Transaction {
   id: string;
@@ -155,6 +178,8 @@ export interface Transaction {
   amountPence: number;
   status: TransactionStatus;
   createdAt: string;
+  /** present on `deposit` transactions (brand/last4/exp only) */
+  card?: CardMetadata;
 }
 
 /* -------------------------------------------------- request/response shapes -- */
@@ -167,10 +192,12 @@ export interface AuthPayload {
 export interface RegisterInput {
   email: string;
   displayName: string;
+  password: string;
 }
 
 export interface LoginInput {
   email: string;
+  password: string;
 }
 
 export interface CreateChallengeInput {
@@ -207,6 +234,44 @@ export interface JoinLobbyInput {
 
 export interface SubmitResultInput {
   value: number;
+  /** optional client-side proof (Wave 2 §C); missing evidence still submits */
+  evidence?: Evidence;
+}
+
+/* --------------------------------------------------------------- wallet -- */
+
+/**
+ * Non-sensitive card fields the deposit form derives client-side after a local
+ * Luhn + expiry check. The full card number is NEVER sent to the backend.
+ */
+export interface CardInput {
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
+
+/** POST /api/v1/wallet/deposit body. Mock payment — no real money is charged. */
+export interface DepositInput {
+  amountPence: number;
+  card: CardInput;
+}
+
+/** POST /api/v1/wallet/withdraw body. */
+export interface WithdrawInput {
+  amountPence: number;
+}
+
+/** Response of deposit/withdraw: the updated user + the recorded ledger entry. */
+export interface WalletPayload {
+  user: User;
+  transaction: Transaction;
+}
+
+/** Response of GET /api/v1/wallet: balance + full ledger. */
+export interface WalletSummary {
+  balancePence: number;
+  transactions: Transaction[];
 }
 
 export interface CreateVerificationInput {

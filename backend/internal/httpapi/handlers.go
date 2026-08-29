@@ -8,6 +8,34 @@ import (
 	"github.com/arvin-shafiei/running-hack/backend/internal/service"
 )
 
+// publicUser is the API-safe projection of a domain.User. It deliberately omits
+// the password hash/salt so credentials are never serialized to a response.
+// Every handler that returns a user must project it through viewUser.
+type publicUser struct {
+	ID          string   `json:"id"`
+	Email       string   `json:"email"`
+	DisplayName string   `json:"displayName"`
+	AvatarURL   string   `json:"avatarUrl,omitempty"`
+	Roles       []string `json:"roles"`
+	WalletPence int      `json:"walletPence"`
+	CreatedAt   string   `json:"createdAt"`
+}
+
+func viewUser(u *domain.User) *publicUser {
+	if u == nil {
+		return nil
+	}
+	return &publicUser{
+		ID:          u.ID,
+		Email:       u.Email,
+		DisplayName: u.DisplayName,
+		AvatarURL:   u.AvatarURL,
+		Roles:       u.Roles,
+		WalletPence: u.WalletPence,
+		CreatedAt:   u.CreatedAt,
+	}
+}
+
 // lobbyView embeds a Lobby and adds the derived potPence field so lobby
 // responses carry the pot inline (ARCHITECTURE.md §6).
 type lobbyView struct {
@@ -40,37 +68,39 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Email       string `json:"email"`
 		DisplayName string `json:"displayName"`
+		Password    string `json:"password"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeError(w, err)
 		return
 	}
-	user, token, err := s.auth.Register(in.Email, in.DisplayName)
+	user, token, err := s.auth.Register(in.Email, in.DisplayName, in.Password)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"user": user, "token": token})
+	writeJSON(w, http.StatusCreated, map[string]any{"user": viewUser(user), "token": token})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeError(w, err)
 		return
 	}
-	user, token, err := s.auth.Login(in.Email)
+	user, token, err := s.auth.Login(in.Email, in.Password)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": user, "token": token})
+	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(user), "token": token})
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"user": CurrentUser(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(CurrentUser(r.Context()))})
 }
 
 // ---- Users ----
@@ -81,7 +111,61 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(user)})
+}
+
+// ---- Wallet ----
+
+func (s *Server) walletDeposit(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AmountPence int `json:"amountPence"`
+		Card        struct {
+			Brand    string `json:"brand"`
+			Last4    string `json:"last4"`
+			ExpMonth int    `json:"expMonth"`
+			ExpYear  int    `json:"expYear"`
+		} `json:"card"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, err)
+		return
+	}
+	user, tx, err := s.wallet.Deposit(CurrentUser(r.Context()).ID, in.AmountPence, service.CardInput{
+		Brand:    in.Card.Brand,
+		Last4:    in.Card.Last4,
+		ExpMonth: in.Card.ExpMonth,
+		ExpYear:  in.Card.ExpYear,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(user), "transaction": tx})
+}
+
+func (s *Server) walletWithdraw(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AmountPence int `json:"amountPence"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, err)
+		return
+	}
+	user, tx, err := s.wallet.Withdraw(CurrentUser(r.Context()).ID, in.AmountPence)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": viewUser(user), "transaction": tx})
+}
+
+func (s *Server) getWallet(w http.ResponseWriter, r *http.Request) {
+	balance, txns, err := s.wallet.Summary(CurrentUser(r.Context()).ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"balancePence": balance, "transactions": txns})
 }
 
 func (s *Server) getUserTransactions(w http.ResponseWriter, r *http.Request) {
@@ -249,7 +333,8 @@ func (s *Server) lockLobby(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) submitResult(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Value *float64 `json:"value"`
+		Value    *float64         `json:"value"`
+		Evidence *domain.Evidence `json:"evidence"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeError(w, err)
@@ -259,7 +344,7 @@ func (s *Server) submitResult(w http.ResponseWriter, r *http.Request) {
 		writeError(w, wrapBadRequest("value is required"))
 		return
 	}
-	lobby, err := s.lobbies.SubmitResult(CurrentUser(r.Context()).ID, r.PathValue("id"), *in.Value)
+	lobby, err := s.lobbies.SubmitResult(CurrentUser(r.Context()).ID, r.PathValue("id"), *in.Value, in.Evidence)
 	if err != nil {
 		writeError(w, err)
 		return

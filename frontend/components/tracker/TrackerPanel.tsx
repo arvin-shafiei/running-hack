@@ -1,0 +1,239 @@
+"use client";
+
+/**
+ * TrackerPanel — the reusable, client-side measurement widget the game pages
+ * embed to record a result. The browser does all the work: pose rep-counting
+ * for push-ups / star jumps, GPS distance for runs. On stop the user reviews
+ * the counted value and submits, which fires `onComplete` with the value + an
+ * `evidence` blob the shadow backend can store.
+ *
+ * Contract (imported by path from lobby pages):
+ *   <TrackerPanel
+ *     mode="pushup" | "starjump" | "run"
+ *     onComplete={(result) => { result.value; result.unit; result.evidence? }}
+ *   />
+ *
+ * The heavy studios (camera + MediaPipe WASM, or geolocation) are pulled in via
+ * `next/dynamic({ ssr: false })`, so nothing model-related runs on the server.
+ */
+
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import type { Evidence } from "@/lib/types";
+import { formatPace } from "@/lib/trackers";
+import { Card, CardBody, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { IconCheck, IconSpinner } from "@/components/ui/icons";
+import type { LivePartial, TrackerFinal } from "./types";
+
+const StudioFallback = (
+  <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 p-4 text-sm text-ink-muted">
+    <IconSpinner className="h-4 w-4 animate-spin text-brand-text" />
+    Loading tracker…
+  </div>
+);
+
+const PoseStudio = dynamic(() => import("./PoseStudio"), {
+  ssr: false,
+  loading: () => StudioFallback,
+});
+const RunStudio = dynamic(() => import("./RunStudio"), {
+  ssr: false,
+  loading: () => StudioFallback,
+});
+
+export interface TrackerPanelProps {
+  mode: "pushup" | "starjump" | "run";
+  onComplete: (result: {
+    value: number;
+    unit: string;
+    evidence?: Evidence;
+  }) => void;
+}
+
+const LABELS: Record<TrackerPanelProps["mode"], { title: string; desc: string }> = {
+  pushup: {
+    title: "Push-up counter",
+    desc: "Counts reps from the elbow angle — down past ~95°, back up past ~150°.",
+  },
+  starjump: {
+    title: "Star-jump counter",
+    desc: "Counts open→closed cycles from your wrists and feet.",
+  },
+  run: {
+    title: "Run tracker",
+    desc: "Adds up distance from GPS fixes and tracks your pace.",
+  },
+};
+
+export default function TrackerPanel({ mode, onComplete }: TrackerPanelProps) {
+  const unit = mode === "run" ? "miles" : "reps";
+  const [live, setLive] = useState<LivePartial | null>(null);
+  const [running, setRunning] = useState(false);
+  const [pending, setPending] = useState<TrackerFinal | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const onRunningChange = (r: boolean) => {
+    setRunning(r);
+    if (r) {
+      setPending(null);
+      setSubmitted(false);
+      setLive(null);
+    }
+  };
+
+  const onFinal = (r: TrackerFinal) => {
+    setPending(r);
+    setRunning(false);
+  };
+
+  const submit = () => {
+    if (!pending) return;
+    onComplete({ value: pending.value, unit: pending.unit, evidence: pending.evidence });
+    setSubmitted(true);
+  };
+
+  const meta = LABELS[mode];
+  const elapsedSec = live ? Math.floor(live.elapsedMs / 1000) : 0;
+  const mmss = `${Math.floor(elapsedSec / 60)}:${(elapsedSec % 60)
+    .toString()
+    .padStart(2, "0")}`;
+  const confPct = Math.round((live?.confidence ?? 0) * 100);
+
+  // Big live figure.
+  const liveFigure =
+    mode === "run"
+      ? (live?.value ?? 0).toFixed(2)
+      : String(Math.floor(live?.value ?? 0));
+
+  return (
+    <Card padding="lg" elevated>
+      <CardHeader>
+        <CardTitle as="h3">{meta.title}</CardTitle>
+        <CardDescription>{meta.desc}</CardDescription>
+      </CardHeader>
+
+      <CardBody className="flex flex-col gap-5">
+        {/* Live readout */}
+        <div className="grid grid-cols-3 gap-3">
+          <Stat
+            label={mode === "run" ? unit : "reps"}
+            value={liveFigure}
+            accent
+          />
+          <Stat label="time" value={mmss} />
+          {mode === "run" ? (
+            <Stat
+              label="pace"
+              value={formatPace(live?.paceMinPerUnit ?? null)}
+              suffix={`/${unit === "miles" ? "mi" : "km"}`}
+            />
+          ) : (
+            <Stat label="confidence" value={`${confPct}%`} />
+          )}
+        </div>
+
+        {live && running && (
+          <div className="flex items-center gap-2 text-xs text-ink-muted">
+            <Badge variant="neutral" size="sm" mono>
+              {live.state}
+            </Badge>
+            {mode !== "run" && (
+              <span>model confidence {confPct}% · heuristic, verify big claims</span>
+            )}
+          </div>
+        )}
+
+        {/* Studio */}
+        {mode === "run" ? (
+          <RunStudio
+            unit={unit}
+            distanceUnit="miles"
+            onPartial={setLive}
+            onFinal={onFinal}
+            onRunningChange={onRunningChange}
+          />
+        ) : (
+          <PoseStudio
+            exercise={mode}
+            unit={unit}
+            onPartial={setLive}
+            onFinal={onFinal}
+            onRunningChange={onRunningChange}
+          />
+        )}
+
+        {/* Review + submit */}
+        {pending && !submitted && (
+          <div className="flex flex-col gap-3 rounded-lg border border-brand/40 bg-brand-soft/40 p-4">
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm text-ink-muted">Counted</span>
+              <span className="font-mono text-2xl font-bold tabular-nums text-ink-strong">
+                {mode === "run" ? pending.value.toFixed(2) : Math.floor(pending.value)}{" "}
+                <span className="text-base font-medium text-ink-muted">
+                  {pending.unit}
+                </span>
+              </span>
+            </div>
+            <p className="text-xs text-ink-subtle">
+              Review the count, then submit. This value (plus a browser-model
+              evidence blob) is what gets recorded.
+            </p>
+            <Button onClick={submit} fullWidth>
+              Submit result
+            </Button>
+          </div>
+        )}
+
+        {submitted && pending && (
+          <div className="flex items-center gap-3 rounded-lg border border-success/40 bg-success-soft px-4 py-3">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-success text-success-fg">
+              <IconCheck className="h-5 w-5" />
+            </span>
+            <div className="text-sm">
+              <p className="font-medium text-success-text">
+                Submitted{" "}
+                {mode === "run"
+                  ? `${pending.value.toFixed(2)} ${pending.unit}`
+                  : `${Math.floor(pending.value)} ${pending.unit}`}
+              </p>
+              <p className="text-xs text-ink-muted">Passed to the completion callback.</p>
+            </div>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  suffix,
+  accent,
+}: {
+  label: string;
+  value: string;
+  suffix?: string;
+  accent?: boolean;
+}) {
+  return (
+    <div className="rounded-lg border border-line bg-surface-2 px-3 py-3 text-center">
+      <div
+        className={
+          "font-mono text-3xl font-bold tabular-nums slashed-zero " +
+          (accent ? "text-brand" : "text-ink-strong")
+        }
+      >
+        {value}
+        {suffix && (
+          <span className="ml-0.5 text-sm font-medium text-ink-subtle">{suffix}</span>
+        )}
+      </div>
+      <div className="mt-1 text-xs uppercase tracking-wider text-ink-muted">{label}</div>
+    </div>
+  );
+}
+
+export { TrackerPanel };

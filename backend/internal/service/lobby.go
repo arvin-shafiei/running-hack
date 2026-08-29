@@ -284,8 +284,9 @@ func (s *LobbyService) Lock(userID, lobbyID string) (*domain.Lobby, error) {
 }
 
 // SubmitResult records the caller's own result. Members only; lobby must be
-// locked or active.
-func (s *LobbyService) SubmitResult(userID, lobbyID string, value float64) (*domain.Lobby, error) {
+// locked or active. Evidence is optional (nil when the client submits only a
+// value) and is stored on the membership result when present.
+func (s *LobbyService) SubmitResult(userID, lobbyID string, value float64, evidence *domain.Evidence) (*domain.Lobby, error) {
 	lobby, err := s.store.Lobbies().Get(lobbyID)
 	if err != nil {
 		return nil, err
@@ -306,6 +307,7 @@ func (s *LobbyService) SubmitResult(userID, lobbyID string, value float64) (*dom
 		Unit:        unit,
 		SubmittedAt: s.now(),
 		Verified:    false,
+		Evidence:    evidence,
 	}
 	lobby.Status = domain.LobbyActive
 	if err := s.store.Lobbies().Update(lobby); err != nil {

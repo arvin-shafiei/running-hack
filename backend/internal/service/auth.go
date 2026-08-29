@@ -5,6 +5,10 @@
 package service
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"time"
@@ -14,9 +18,9 @@ import (
 	"github.com/arvin-shafiei/running-hack/backend/internal/store"
 )
 
-// DefaultWalletPence is the play-money balance granted to newly registered
-// users (£100.00).
-const DefaultWalletPence = 10000
+// DefaultWalletPence is the play-money welcome balance granted to newly
+// registered users (500 coins, i.e. £5.00) so there is something to bet with.
+const DefaultWalletPence = 500
 
 // AuthProvider is the swappable authentication seam. The mock implementation
 // treats the opaque token as the userId; a real JWT/OAuth provider can be
@@ -53,23 +57,34 @@ func NewAuthService(s store.Store, c platform.Clock, id platform.IDGen, p AuthPr
 	return &AuthService{store: s, clock: c, idgen: id, provider: p}
 }
 
-// Register creates a new user and returns an auth token.
-func (a *AuthService) Register(email, displayName string) (*domain.User, string, error) {
+// Register creates a new user with a salted SHA-256 password hash and returns
+// an auth token. The email must be unique (409 conflict otherwise). New users
+// start with the DefaultWalletPence welcome balance.
+func (a *AuthService) Register(email, displayName, password string) (*domain.User, string, error) {
 	email = normalizeEmail(email)
 	displayName = strings.TrimSpace(displayName)
 	if email == "" || displayName == "" {
 		return nil, "", fmt.Errorf("%w: email and displayName are required", domain.ErrBadRequest)
 	}
+	if password == "" {
+		return nil, "", fmt.Errorf("%w: password is required", domain.ErrBadRequest)
+	}
 	if existing, err := a.store.Users().GetByEmail(email); err == nil && existing != nil {
 		return nil, "", fmt.Errorf("%w: email already registered", domain.ErrConflict)
 	}
+	salt, err := newSalt()
+	if err != nil {
+		return nil, "", err
+	}
 	u := &domain.User{
-		ID:          a.idgen.New(),
-		Email:       email,
-		DisplayName: displayName,
-		Roles:       []string{domain.GlobalRoleUser},
-		WalletPence: DefaultWalletPence,
-		CreatedAt:   a.now(),
+		ID:           a.idgen.New(),
+		Email:        email,
+		DisplayName:  displayName,
+		Roles:        []string{domain.GlobalRoleUser},
+		WalletPence:  DefaultWalletPence,
+		CreatedAt:    a.now(),
+		PasswordSalt: salt,
+		PasswordHash: hashPassword(salt, password),
 	}
 	if err := a.store.Users().Create(u); err != nil {
 		return nil, "", err
@@ -81,21 +96,49 @@ func (a *AuthService) Register(email, displayName string) (*domain.User, string,
 	return u, token, nil
 }
 
-// Login resolves a user by email and returns an auth token. (Mock: no password.)
-func (a *AuthService) Login(email string) (*domain.User, string, error) {
+// Login resolves a user by email, verifies the salted password hash, and
+// returns an auth token. Bad email or password both yield 401 (unauthorized)
+// so the response never reveals which emails are registered.
+func (a *AuthService) Login(email, password string) (*domain.User, string, error) {
 	email = normalizeEmail(email)
-	if email == "" {
-		return nil, "", fmt.Errorf("%w: email is required", domain.ErrBadRequest)
+	if email == "" || password == "" {
+		return nil, "", fmt.Errorf("%w: email and password are required", domain.ErrBadRequest)
 	}
 	u, err := a.store.Users().GetByEmail(email)
-	if err != nil {
-		return nil, "", fmt.Errorf("%w: no user with that email", domain.ErrNotFound)
+	if err != nil || !verifyPassword(u, password) {
+		return nil, "", fmt.Errorf("%w: invalid email or password", domain.ErrUnauthorized)
 	}
 	token, err := a.provider.IssueToken(u.ID)
 	if err != nil {
 		return nil, "", err
 	}
 	return u, token, nil
+}
+
+// hashPassword returns hex(sha256(salt + password)).
+func hashPassword(salt, password string) string {
+	sum := sha256.Sum256([]byte(salt + password))
+	return hex.EncodeToString(sum[:])
+}
+
+// newSalt returns a fresh 16-byte hex salt from crypto/rand.
+func newSalt() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("service: crypto/rand failed: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// verifyPassword reports whether password matches the user's stored salted
+// hash, using a constant-time comparison. A user without a stored hash (legacy
+// or seeded account) can never authenticate by password.
+func verifyPassword(u *domain.User, password string) bool {
+	if u == nil || u.PasswordHash == "" || u.PasswordSalt == "" {
+		return false
+	}
+	got := hashPassword(u.PasswordSalt, password)
+	return subtle.ConstantTimeCompare([]byte(got), []byte(u.PasswordHash)) == 1
 }
 
 // Authenticate resolves an opaque token to the current user. Used by the HTTP

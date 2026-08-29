@@ -1,92 +1,98 @@
 /**
- * BrowserModelTracker — PLACEHOLDER.
+ * BrowserModelTracker — the `trackingMode: "browser_model"` entry point.
  *
- * This is the seam where an in-browser measurement model plugs in for
- * `trackingMode: "browser_model"`. It conforms to the `Tracker` interface so
- * the UI can target it today, but it does NOT measure anything yet: `start()`
- * emits a zero-confidence reading and `stop()` rejects with
- * `TrackerNotImplementedError`. Callers must handle that rejection.
+ * The browser IS the tracker: this delegates to a real client-side model based
+ * on `config.exercise` —
+ *   - `"pushup"` / `"starjump"` → {@link PoseTracker} (MediaPipe pose rep count)
+ *   - `"run"`                    → {@link RunTracker}  (Geolocation distance)
  *
- * ─────────────────────────────────────────────────────────────────────────────
- * TODO(browser-model): implement real client-side tracking. Two intended paths:
- *
- *   1. POSE / REP COUNTING (push-ups, planks)
- *      - Acquire the camera via `navigator.mediaDevices.getUserMedia({ video })`.
- *      - Run a pose model (e.g. MediaPipe Pose / TF.js MoveNet, loaded lazily so
- *        it never ships in the main bundle) on frames from a <video> element.
- *      - Derive reps from joint-angle state machines; derive plank duration from
- *        a "held" pose classifier.
- *      - Emit TrackerPartial { value, confidence, elapsedMs } each frame.
- *
- *   2. GEOLOCATION (runs)
- *      - `navigator.geolocation.watchPosition(...)` with high accuracy.
- *      - Integrate haversine distance between fixes into miles; use accuracy +
- *        speed sanity checks to set `confidence`.
- *
- *   In BOTH cases:
- *      - Request permissions on `start()`; surface denials as a typed error.
- *      - Package raw signals into `Evidence` (type "browser_model", payload with
- *        e.g. { reps, modelConfidence }) so `stop()` can hand the caller a
- *        Result AND the caller can open a Verification with the evidence.
- *      - Keep the heavy model dynamically imported and disposed on `stop()`.
- * ─────────────────────────────────────────────────────────────────────────────
+ * If no exercise is specified it falls back to a placeholder whose `stop()`
+ * rejects with {@link TrackerNotImplementedError}, so a caller can offer a
+ * manual entry path instead of submitting a bogus zero.
  */
 
-import type { Result } from "../types";
-import type { Tracker, TrackerConfig, TrackerPartial, TrackerState } from "./index";
+import type { Evidence, Result } from "../types";
+import type {
+  Tracker,
+  TrackerConfig,
+  TrackerPartial,
+  TrackerState,
+} from "./index";
+import { PoseTracker } from "./PoseTracker";
+import { RunTracker } from "./RunTracker";
 
 export class TrackerNotImplementedError extends Error {
-  constructor(message = "browser_model tracking is not implemented yet") {
+  constructor(
+    message = "browser_model tracking needs a config.exercise of 'pushup', 'starjump', or 'run'",
+  ) {
     super(message);
     this.name = "TrackerNotImplementedError";
   }
 }
 
 export class BrowserModelTracker implements Tracker {
-  /** Advertise (un)availability so UI can offer a manual fallback. */
-  static readonly isAvailable = false;
+  /** Model trackers are available in any browser context. */
+  static readonly isAvailable =
+    typeof window !== "undefined" && typeof navigator !== "undefined";
 
+  private readonly impl: Tracker;
+
+  constructor(config: TrackerConfig) {
+    switch (config.exercise) {
+      case "run":
+        this.impl = new RunTracker(config);
+        break;
+      case "pushup":
+      case "starjump":
+        this.impl = new PoseTracker(config);
+        break;
+      default:
+        this.impl = new UnconfiguredTracker(config);
+    }
+  }
+
+  start(): void {
+    this.impl.start();
+  }
+  stop(): Promise<Result> {
+    return this.impl.stop();
+  }
+  subscribe(cb: (p: TrackerPartial) => void): () => void {
+    return this.impl.subscribe(cb);
+  }
+  getEvidence(): Evidence | undefined {
+    return this.impl.getEvidence?.();
+  }
+}
+
+/** Placeholder used when `browser_model` is selected without an exercise. */
+class UnconfiguredTracker implements Tracker {
   private readonly unit: string;
   private state: TrackerState = "idle";
   private startedAt: number | null = null;
-  private subscribers = new Set<(p: TrackerPartial) => void>();
+  private subs = new Set<(p: TrackerPartial) => void>();
 
   constructor(config: TrackerConfig) {
     this.unit = config.unit;
   }
-
   start(): void {
-    // Placeholder: mark running and emit a zero-confidence reading so the UI
-    // can render a "model not available" state instead of crashing.
     this.state = "running";
     this.startedAt = Date.now();
-    if (process.env.NODE_ENV !== "production") {
-      // eslint-disable-next-line no-console
-      console.warn(
-        "[BrowserModelTracker] placeholder — no real model wired in yet. " +
-          "See lib/trackers/BrowserModelTracker.ts TODO(browser-model).",
-      );
-    }
     this.emit();
   }
-
   async stop(): Promise<Result> {
     this.state = "stopped";
     this.emit();
-    // A real implementation resolves a measured Result here. The placeholder
-    // rejects so no unverified zero is ever submitted by accident.
     throw new TrackerNotImplementedError();
   }
-
-  subscribe(cb: (partial: TrackerPartial) => void): () => void {
-    this.subscribers.add(cb);
-    cb(this.snapshot());
+  subscribe(cb: (p: TrackerPartial) => void): () => void {
+    this.subs.add(cb);
+    cb(this.snap());
     return () => {
-      this.subscribers.delete(cb);
+      this.subs.delete(cb);
     };
   }
-
-  private snapshot(): TrackerPartial {
+  private snap(): TrackerPartial {
     return {
       value: 0,
       unit: this.unit,
@@ -95,9 +101,8 @@ export class BrowserModelTracker implements Tracker {
       state: this.state,
     };
   }
-
   private emit(): void {
-    const snap = this.snapshot();
-    this.subscribers.forEach((cb) => cb(snap));
+    const s = this.snap();
+    this.subs.forEach((cb) => cb(s));
   }
 }

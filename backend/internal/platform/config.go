@@ -12,8 +12,9 @@ import (
 // Config is the process configuration, loaded from environment variables.
 type Config struct {
 	Port       string // HTTP listen port
-	DataDir    string // root directory for the JSON store
-	CORSOrigin string // allowed browser origin
+	DataDir    string // root directory for the JSON store (may be a mounted volume)
+	SeedDir    string // directory holding seed/*.json, baked into the image; independent of DataDir
+	CORSOrigin string // allowed browser origin ("*" = wide open)
 	Seed       bool   // whether to seed empty collections on startup
 }
 
@@ -23,7 +24,8 @@ func LoadConfig() Config {
 	return Config{
 		Port:       getenv("PORT", "8080"),
 		DataDir:    getenv("DATA_DIR", "./data"),
-		CORSOrigin: getenv("CORS_ORIGIN", "http://localhost:3000"),
+		SeedDir:    getenv("SEED_DIR", "./data/seed"),
+		CORSOrigin: getenv("CORS_ORIGIN", "*"),
 		Seed:       getenvBool("SEED", true),
 	}
 }

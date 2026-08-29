@@ -17,21 +17,36 @@ import type {
   CreateChallengeInput,
   CreateLobbyInput,
   CreateVerificationInput,
+  DepositInput,
   JoinLobbyInput,
   JoinRandomInput,
   LobbyQuery,
   Lobby,
-  LoginInput,
-  RegisterInput,
   SubmitResultInput,
   Transaction,
   User,
   Verification,
   VoteInput,
+  WalletPayload,
+  WalletSummary,
+  WithdrawInput,
 } from "./types";
 
-export const API_BASE_URL: string =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
+/**
+ * Normalize the configured backend URL so a sloppy value can't break the app:
+ * - empty/unset → local dev default (works with zero env config)
+ * - a bare hostname (no scheme, e.g. "backend-xyz.up.railway.app") → prepend
+ *   https:// so it just works in production
+ * - trim whitespace and strip any trailing slash(es)
+ */
+function normalizeBaseUrl(raw: string | undefined): string {
+  const v = raw?.trim();
+  if (!v) return "http://localhost:8080";
+  const withScheme = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+  return withScheme.replace(/\/+$/, "");
+}
+
+export const API_BASE_URL: string = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 
 const API_V1 = `${API_BASE_URL}/api/v1`;
 const TOKEN_STORAGE_KEY = "stakes.token";
@@ -194,11 +209,26 @@ export const api = {
 
   auth: {
     /** POST /api/v1/auth/register -> { user, token } */
-    register: (input: RegisterInput, opts?: RequestOptions) =>
-      send<AuthPayload>(`${API_V1}/auth/register`, "POST", input, opts),
+    register: (
+      email: string,
+      displayName: string,
+      password: string,
+      opts?: RequestOptions,
+    ) =>
+      send<AuthPayload>(
+        `${API_V1}/auth/register`,
+        "POST",
+        { email, displayName, password },
+        opts,
+      ),
     /** POST /api/v1/auth/login -> { user, token } */
-    login: (input: LoginInput, opts?: RequestOptions) =>
-      send<AuthPayload>(`${API_V1}/auth/login`, "POST", input, opts),
+    login: (email: string, password: string, opts?: RequestOptions) =>
+      send<AuthPayload>(
+        `${API_V1}/auth/login`,
+        "POST",
+        { email, password },
+        opts,
+      ),
     /** GET /api/v1/auth/me -> { user } */
     me: async (opts?: RequestOptions) =>
       (await send<{ user: User }>(`${API_V1}/auth/me`, "GET", undefined, opts))
@@ -220,6 +250,23 @@ export const api = {
           opts,
         )
       ).transactions,
+  },
+
+  wallet: {
+    /**
+     * POST /api/v1/wallet/deposit -> { user, transaction }
+     *
+     * Mock play-money deposit. `input.card` carries ONLY the derived brand /
+     * last4 / expiry — never a full card number.
+     */
+    deposit: (input: DepositInput, opts?: RequestOptions) =>
+      send<WalletPayload>(`${API_V1}/wallet/deposit`, "POST", input, opts),
+    /** POST /api/v1/wallet/withdraw -> { user, transaction } */
+    withdraw: (input: WithdrawInput, opts?: RequestOptions) =>
+      send<WalletPayload>(`${API_V1}/wallet/withdraw`, "POST", input, opts),
+    /** GET /api/v1/wallet -> { balancePence, transactions } */
+    get: (opts?: RequestOptions) =>
+      send<WalletSummary>(`${API_V1}/wallet`, "GET", undefined, opts),
   },
 
   challenges: {
@@ -318,7 +365,7 @@ export const api = {
           opts,
         )
       ).lobby,
-    /** POST /api/v1/lobbies/{id}/result -> { lobby } */
+    /** POST /api/v1/lobbies/{id}/result -> { lobby } (input.evidence optional) */
     submitResult: async (
       id: string,
       input: SubmitResultInput,

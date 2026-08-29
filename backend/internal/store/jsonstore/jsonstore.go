@@ -5,6 +5,7 @@
 package jsonstore
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/arvin-shafiei/running-hack/backend/internal/domain"
@@ -23,26 +24,35 @@ type Store struct {
 // Ensure the adapter satisfies the port at compile time.
 var _ store.Store = (*Store)(nil)
 
-// New builds a Store rooted at dataDir. When seed is true, empty/missing
-// collections are hydrated from dataDir/seed/*.json.
+// New builds a Store rooted at dataDir, seeding empty/missing collections from
+// dataDir/seed/*.json. Kept for backward compatibility (and tests); prefer
+// NewWithSeedDir when the seed directory differs from the data directory (e.g. a
+// mounted volume).
 func New(dataDir string, seed bool) (*Store, error) {
-	users, err := newCollection[*domain.User](dataDir, "users", func(u *domain.User) string { return u.ID }, seed)
+	return NewWithSeedDir(dataDir, filepath.Join(dataDir, "seed"), seed)
+}
+
+// NewWithSeedDir builds a Store whose collection files live under dataDir and
+// whose seed files are read from seedDir. When seed is true, empty/missing
+// collections are hydrated from seedDir/*.json and written through to dataDir.
+func NewWithSeedDir(dataDir, seedDir string, seed bool) (*Store, error) {
+	users, err := newCollection[*domain.User](dataDir, seedDir, "users", func(u *domain.User) string { return u.ID }, seed)
 	if err != nil {
 		return nil, err
 	}
-	challenges, err := newCollection[*domain.Challenge](dataDir, "challenges", func(c *domain.Challenge) string { return c.ID }, seed)
+	challenges, err := newCollection[*domain.Challenge](dataDir, seedDir, "challenges", func(c *domain.Challenge) string { return c.ID }, seed)
 	if err != nil {
 		return nil, err
 	}
-	lobbies, err := newCollection[*domain.Lobby](dataDir, "lobbies", func(l *domain.Lobby) string { return l.ID }, seed)
+	lobbies, err := newCollection[*domain.Lobby](dataDir, seedDir, "lobbies", func(l *domain.Lobby) string { return l.ID }, seed)
 	if err != nil {
 		return nil, err
 	}
-	verifications, err := newCollection[*domain.Verification](dataDir, "verifications", func(v *domain.Verification) string { return v.ID }, seed)
+	verifications, err := newCollection[*domain.Verification](dataDir, seedDir, "verifications", func(v *domain.Verification) string { return v.ID }, seed)
 	if err != nil {
 		return nil, err
 	}
-	transactions, err := newCollection[*domain.Transaction](dataDir, "transactions", func(t *domain.Transaction) string { return t.ID }, seed)
+	transactions, err := newCollection[*domain.Transaction](dataDir, seedDir, "transactions", func(t *domain.Transaction) string { return t.ID }, seed)
 	if err != nil {
 		return nil, err
 	}

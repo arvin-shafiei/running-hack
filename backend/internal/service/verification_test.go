@@ -40,7 +40,7 @@ func TestVerificationApprovalMarksResultVerified(t *testing.T) {
 	if _, err := lobbies.Lock("a", lobby.ID); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	if _, err := lobbies.SubmitResult("a", lobby.ID, 42); err != nil {
+	if _, err := lobbies.SubmitResult("a", lobby.ID, 42, nil); err != nil {
 		t.Fatalf("result: %v", err)
 	}
 

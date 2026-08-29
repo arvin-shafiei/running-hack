@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 320" width="260" height="320" role="img" aria-label="Rolly, the Stakes foam-roller mascot, waving with a gold coin overhead">
+  <defs>
+    <linearGradient id="tube" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dcff6e"/>
+      <stop offset="46%" stop-color="#b6ef1e"/>
+      <stop offset="100%" stop-color="#6d9a0b"/>
+    </linearGradient>
+    <pattern id="foam" width="13" height="13" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.7" fill="#6d9a0b" opacity="0.32"/>
+      <circle cx="9.5" cy="9.5" r="1.7" fill="#6d9a0b" opacity="0.32"/>
+    </pattern>
+    <clipPath id="clip">
+      <path d="M 76 104 A 54 17 0 0 1 184 104 L 184 242 A 54 18 0 0 1 76 242 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- tossed coin -->
+  <g>
+    <ellipse cx="130" cy="60" rx="15" ry="15" fill="#b45309"/>
+    <ellipse cx="130" cy="60" rx="12.9" ry="12.9" fill="#fbbf24"/>
+    <ellipse cx="130" cy="55" rx="8" ry="4.5" fill="#fcd34d" opacity="0.9"/>
+    <g fill="#d97706" opacity="0.9">
+      <rect x="124.6" y="58.5" width="3" height="6" rx="1.5"/>
+      <rect x="128.5" y="55.5" width="3" height="9" rx="1.5"/>
+      <rect x="132.4" y="52.8" width="3" height="11.7" rx="1.5"/>
+    </g>
+  </g>
+
+  <!-- far arm + planted leg -->
+  <path d="M80 152 Q60 130 66 106" fill="none" stroke="#98cc10" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="65" cy="104" r="11" fill="#b6ef1e"/>
+  <path d="M114 250 Q106 270 100 288" fill="none" stroke="#98cc10" stroke-width="18" stroke-linecap="round"/>
+  <g transform="translate(98 290) scale(-1 1)">
+    <path d="M-11 9 Q-13 -11 5 -11 Q24 -11 30 9 Z" fill="#6d9a0b"/>
+    <path d="M-6 7 Q10 -4 26 8" fill="none" stroke="#b6ef1e" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="-2" cy="-4" r="1.9" fill="#0a0d05"/>
+    <circle cx="3" cy="-6" r="1.9" fill="#0a0d05"/>
+    <rect x="-14" y="7" width="47" height="12" rx="6" fill="#ecffb0"/>
+  </g>
+
+  <!-- body -->
+  <ellipse cx="130" cy="247" rx="53" ry="18" fill="#6d9a0b"/>
+  <path d="M 76 104 A 54 17 0 0 1 184 104 L 184 242 A 54 18 0 0 1 76 242 Z" fill="url(#tube)"/>
+  <g clip-path="url(#clip)">
+    <rect x="70" y="88" width="120" height="172" fill="url(#foam)"/>
+    <rect x="92" y="112" width="15" height="128" rx="7.5" fill="#dcff6e" opacity="0.5"/>
+    <path d="M170 110 Q184 175 170 240 L188 240 L188 110 Z" fill="#6d9a0b" opacity="0.28"/>
+  </g>
+  <ellipse cx="130" cy="104" rx="54" ry="17" fill="#dcff6e"/>
+  <ellipse cx="130" cy="104" rx="54" ry="17" fill="#c8f83f" opacity="0.4"/>
+  <ellipse cx="130" cy="104" rx="24" ry="7.6" fill="#141a26"/>
+  <path d="M106 104 A 24 7.6 0 0 0 154 104" fill="none" stroke="#6d9a0b" stroke-width="2.4" opacity="0.7"/>
+  <ellipse cx="126" cy="101" rx="13" ry="3.4" fill="#f7fff0" opacity="0.5"/>
+
+  <!-- face -->
+  <ellipse cx="94" cy="176" rx="10" ry="6" fill="#fbbf24" opacity="0.3"/>
+  <ellipse cx="166" cy="176" rx="10" ry="6" fill="#fbbf24" opacity="0.3"/>
+  <ellipse cx="112" cy="160" rx="8" ry="9.5" fill="#0a0d05"/>
+  <ellipse cx="148" cy="160" rx="8" ry="9.5" fill="#0a0d05"/>
+  <circle cx="109" cy="156" r="2.6" fill="#f7fff0"/>
+  <circle cx="145" cy="156" r="2.6" fill="#f7fff0"/>
+  <rect x="103" y="140" width="18" height="5" rx="2.5" fill="#0a0d05" transform="rotate(-8 112 142)"/>
+  <rect x="139" y="140" width="18" height="5" rx="2.5" fill="#0a0d05" transform="rotate(8 148 142)"/>
+  <path d="M112 181 Q130 197 148 181 Q144 202 130 202 Q116 202 112 181 Z" fill="#0a0d05"/>
+  <rect x="114" y="181" width="32" height="6" rx="3" fill="#f7fff0"/>
+
+  <!-- near arm + planted leg -->
+  <path d="M180 152 Q200 130 194 106" fill="none" stroke="#98cc10" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="195" cy="104" r="12" fill="#b6ef1e"/>
+  <path d="M146 250 Q154 270 160 288" fill="none" stroke="#98cc10" stroke-width="18" stroke-linecap="round"/>
+  <g transform="translate(162 290)">
+    <path d="M-11 9 Q-13 -11 5 -11 Q24 -11 30 9 Z" fill="#6d9a0b"/>
+    <path d="M-6 7 Q10 -4 26 8" fill="none" stroke="#b6ef1e" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="-2" cy="-4" r="1.9" fill="#0a0d05"/>
+    <circle cx="3" cy="-6" r="1.9" fill="#0a0d05"/>
+    <rect x="-14" y="7" width="47" height="12" rx="6" fill="#ecffb0"/>
+  </g>
+</svg>

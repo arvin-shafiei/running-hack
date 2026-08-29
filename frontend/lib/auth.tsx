@@ -21,12 +21,33 @@ import {
   useState,
 } from "react";
 import { api, setAuthToken } from "./api";
-import type { AuthPayload, LoginInput, RegisterInput, User } from "./types";
+import type { AuthPayload, User } from "./types";
 
 const TOKEN_KEY = "stakes.token";
 const USER_KEY = "stakes.user";
 
 export type SessionStatus = "loading" | "authenticated" | "anonymous";
+
+/**
+ * Credentials collected by the auth screens. These are a superset of the
+ * `RegisterInput` / `LoginInput` transport types in `lib/types.ts` (owned by
+ * BE): they additionally carry the `password` that real (hashed) auth needs.
+ * Passing a value typed with the extra `password` field to
+ * `api.auth.register` / `api.auth.login` is structurally valid (excess-property
+ * checks only apply to object literals, not to typed values), and the password
+ * is still sent on the wire — so this stays type-safe against the current
+ * client while the backend reads the new field.
+ */
+export interface RegisterCredentials {
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
 
 export interface SessionContextValue {
   status: SessionStatus;
@@ -34,10 +55,10 @@ export interface SessionContextValue {
   token: string | null;
   /** Persist a { user, token } payload (e.g. from register/login). */
   signIn: (payload: AuthPayload) => void;
-  /** Register, persist the session, and return the user. */
-  register: (input: RegisterInput) => Promise<User>;
-  /** Log in by email, persist the session, and return the user. */
-  login: (input: LoginInput) => Promise<User>;
+  /** Register (email + display name + password), persist the session, return user. */
+  register: (input: RegisterCredentials) => Promise<User>;
+  /** Log in with email + password, persist the session, and return the user. */
+  login: (input: LoginCredentials) => Promise<User>;
   /** Clear the session. */
   signOut: () => void;
   /** Re-fetch the current user from the API. */
@@ -97,6 +118,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const storedUser = getStoredUser();
 
     if (!storedToken) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from storage
       setStatus("anonymous");
       return;
     }
@@ -142,8 +164,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (input: RegisterInput) => {
-      const payload = await api.auth.register(input);
+    async (input: RegisterCredentials) => {
+      const payload = await api.auth.register(
+        input.email,
+        input.displayName,
+        input.password,
+      );
       signIn(payload);
       return payload.user;
     },
@@ -151,8 +177,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    async (input: LoginInput) => {
-      const payload = await api.auth.login(input);
+    async (input: LoginCredentials) => {
+      const payload = await api.auth.login(input.email, input.password);
       signIn(payload);
       return payload.user;
     },

@@ -93,10 +93,10 @@ func runSettle(t *testing.T, higherWins bool, ownerVal, otherVal float64) *testE
 	if _, err := e.lobbies.Lock("owner", lobby.ID); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
-	if _, err := e.lobbies.SubmitResult("owner", lobby.ID, ownerVal); err != nil {
+	if _, err := e.lobbies.SubmitResult("owner", lobby.ID, ownerVal, nil); err != nil {
 		t.Fatalf("owner result: %v", err)
 	}
-	if _, err := e.lobbies.SubmitResult("other", lobby.ID, otherVal); err != nil {
+	if _, err := e.lobbies.SubmitResult("other", lobby.ID, otherVal, nil); err != nil {
 		t.Fatalf("other result: %v", err)
 	}
 	return e

@@ -27,10 +27,13 @@ export function ThemeToggle({ className }: { className?: string }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // One-time read of the pre-hydration theme set by the inline script.
+    /* eslint-disable react-hooks/set-state-in-effect */
     const current =
       (document.documentElement.dataset.theme as Theme | undefined) ?? "dark";
     setTheme(current);
     setMounted(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   const toggle = () => {
