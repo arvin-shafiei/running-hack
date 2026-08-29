@@ -16,8 +16,9 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # CORS must allow the browser origin the frontend is served from.
-      CORS_ORIGIN: "http://localhost:3000"
+      # "*" reflects whatever Origin the browser sends, so the API works from
+      # localhost, a LAN IP, or a tunnel host without reconfiguring.
+      CORS_ORIGIN: "*"
       # Point the JSON store at the mounted volume (independent of the
       # image's WORKDIR) so data survives container restarts.
       DATA_DIR: "/data"

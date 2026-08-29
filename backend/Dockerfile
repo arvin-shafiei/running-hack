@@ -23,7 +23,7 @@ RUN chown -R app:app /app
 USER app
 ENV PORT=8080 \
     DATA_DIR=/app/data \
-    CORS_ORIGIN=http://localhost:3000 \
+    CORS_ORIGIN=* \
     SEED=true
 
 EXPOSE 8080
