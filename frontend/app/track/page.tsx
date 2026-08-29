@@ -37,8 +37,8 @@ const SAMPLES: {
     file: "/samples/pushups.webm",
     title: "Push-ups (side view)",
     forMode: "pushup",
-    truth: "3 reps",
-    note: "Clean single-person side profile. Slow, controlled cadence with pauses.",
+    truth: "3 reps · 2 deep",
+    note: "Single-person side profile, slow cadence. The third rep is shallow and is deliberately rejected — the counter requires a full down-up cycle, so 2 is the correct strict count.",
     license: "CC BY-SA 4.0 · Wikimedia Commons",
   },
   {

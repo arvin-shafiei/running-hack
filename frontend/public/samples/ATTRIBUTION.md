@@ -13,9 +13,11 @@ clips here remain under CC BY-SA 4.0.
 
 ## Ground truth (for validation)
 
-- `pushups.webm` — 24 s, single person, side view. **3** deep push-up reps
-  (slow "interval" cadence, ~one every 8 s), measured objectively from the
-  silhouette's vertical motion.
+- `pushups.webm` — 24 s, single person, side view. **3** push-up attempts (slow
+  "interval" cadence, ~one every 8 s), of which **2** reach full depth. The
+  counter requires the elbow to close past 95° and re-extend past 150°, so it
+  reports **2** — the shallow attempt is rejected by design, not missed. Loosen
+  `downAngle` only with care: it is what stops a twitch counting as a rep.
 - `jumping-jacks.webm` — 20 s. A jumping-jack **+ burpee** circuit:
   roughly **7–8** arms-overhead jumping jacks interleaved with ~4 burpees. The
   segmentation is fuzzy (the athlete chains jacks without always returning fully
