@@ -138,19 +138,26 @@ export function trackerModeForChallenge(
   challenge: Challenge | undefined,
 ): TrackerMode {
   if (!challenge) return "pushup";
-  const haystack = `${challenge.type} ${challenge.title}`.toLowerCase();
-  if (
-    challenge.type === "run" ||
-    challenge.unit === "miles" ||
-    /\b(run|jog|mile|sprint|dash|5k|10k|marathon)\b/.test(haystack)
-  ) {
-    return "run";
+
+  // `type` is authoritative — it is what the challenge was created as. Title
+  // keywords are only a fallback for free-text challenges, because they
+  // misfire otherwise: "Push-up Sprint" is a rep challenge, not a run.
+  const title = challenge.title.toLowerCase();
+  if (challenge.type === "run") return "run";
+  if (challenge.type === "pushup" || challenge.type === "plank") {
+    // Rep/hold work is never a run. Star jumps ship under the pushup type, so
+    // the title still picks between the two rep counters.
+    return STAR_JUMP_TITLE.test(title) ? "starjump" : "pushup";
   }
-  if (/star ?jump|jumping ?jack|\bjack(s|ing)?\b/.test(haystack)) {
-    return "starjump";
-  }
+
+  // "custom" only: nothing authoritative to go on, so fall back to the title.
+  if (challenge.unit === "miles" || RUN_TITLE.test(title)) return "run";
+  if (STAR_JUMP_TITLE.test(title)) return "starjump";
   return "pushup";
 }
+
+const RUN_TITLE = /\b(run|jog|mile|sprint|dash|5k|10k|marathon)\b/;
+const STAR_JUMP_TITLE = /star ?jump|jumping ?jack|\bjack(s|ing)?\b/;
 
 /* ------------------------------------------------------------ quantities -- */
 
