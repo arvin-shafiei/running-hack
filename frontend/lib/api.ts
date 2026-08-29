@@ -104,6 +104,16 @@ export function setAuthToken(token: string | null): void {
   }
 }
 
+let onUnauthorized: (() => void) | null = null;
+
+/**
+ * Register a callback fired when an authenticated request is rejected with 401,
+ * so the session layer can clear a token the server no longer recognises.
+ */
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorized = fn;
+}
+
 /** Read the current bearer token (memory first, then localStorage). */
 export function getAuthToken(): string | null {
   if (inMemoryToken) return inMemoryToken;
@@ -160,7 +170,12 @@ async function send<T>(
     const code = envelope?.error?.code ?? statusToCode(res.status);
     const message =
       envelope?.error?.message ?? `Request failed (${res.status})`;
-    throw new ApiError(message, code, res.status);
+    const error = new ApiError(message, code, res.status);
+    // A token that stops resolving mid-session (the store reseeds on restart,
+    // dropping runtime signups) would otherwise leave the UI signed in while
+    // every write 401s. Tell the session so it can clear itself once.
+    if (error.isUnauthorized && token) onUnauthorized?.();
+    throw error;
   }
 
   return data as T;

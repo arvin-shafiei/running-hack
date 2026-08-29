@@ -20,7 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, setAuthToken } from "./api";
+import { api, ApiError, setAuthToken, setUnauthorizedHandler } from "./api";
 import type { AuthPayload, User } from "./types";
 
 const TOKEN_KEY = "stakes.token";
@@ -137,18 +137,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setStatus("authenticated");
         persist(storedToken, fresh);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
-        // Token rejected — clear it. Keep cached user only if the failure was
-        // a network error (still validated token) is out of scope here.
-        if (storedUser) {
+        // A 401 means the token no longer resolves to a user — the account is
+        // gone (the JSON store reseeds on restart, dropping runtime signups).
+        // Trusting the cache there leaves the UI "signed in" while every write
+        // fails, so only fall back to the cache when the API was unreachable.
+        const rejected = err instanceof ApiError && err.isUnauthorized;
+        if (storedUser && !rejected) {
           setStatus("authenticated"); // offline: trust cache
-        } else {
-          persist(null, null);
-          setToken(null);
-          setUser(null);
-          setStatus("anonymous");
+          return;
         }
+        persist(null, null);
+        setAuthToken(null);
+        setToken(null);
+        setUser(null);
+        setStatus("anonymous");
       });
 
     return () => {
@@ -187,10 +191,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(() => {
     persist(null, null);
+    setAuthToken(null);
     setToken(null);
     setUser(null);
     setStatus("anonymous");
   }, []);
+
+  // Any request rejected with 401 means the server no longer knows this token;
+  // drop the session so the UI stops claiming to be signed in.
+  useEffect(() => {
+    setUnauthorizedHandler(signOut);
+    return () => setUnauthorizedHandler(null);
+  }, [signOut]);
 
   const refresh = useCallback(async () => {
     if (!getStoredToken()) return;
