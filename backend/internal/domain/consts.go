@@ -65,4 +65,26 @@ const (
 	// Vote decisions.
 	DecisionApprove = "approve"
 	DecisionReject  = "reject"
+
+	// Wellness goals — each maps to one primary metric the loop tracks.
+	GoalCardioFitness = "cardio_fitness" // primary: resting HR (lower is better)
+	GoalRecovery      = "recovery"       // primary: HRV (higher is better)
+	GoalSleep         = "sleep"          // primary: sleep hours (higher is better)
+
+	// Wellness metric sources.
+	MetricSourceWearable = "wearable"
+	MetricSourceStakes   = "stakes" // derived from a verified Stakes activity
+	MetricSourceManual   = "manual"
+
+	// Insight trend direction relative to the goal.
+	TrendImproving = "improving"
+	TrendWorsening = "worsening"
+	TrendFlat      = "flat"
+
+	// Insight confidence. "none" means not enough data to answer yet — the loop
+	// makes uncertainty visible rather than faking a verdict.
+	ConfidenceNone     = "none"
+	ConfidenceLow      = "low"
+	ConfidenceModerate = "moderate"
+	ConfidenceHigh     = "high"
 )

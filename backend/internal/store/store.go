@@ -21,6 +21,7 @@ type Store interface {
 	Verifications() VerificationRepo
 	Transactions() TransactionRepo
 	Bets() BetRepo
+	Wellness() WellnessRepo
 }
 
 // UserRepo persists users.
@@ -86,4 +87,12 @@ type TransactionRepo interface {
 	Update(*domain.Transaction) error
 	List() ([]*domain.Transaction, error)
 	ListByUser(userID string) ([]*domain.Transaction, error)
+}
+
+// WellnessRepo persists one wellness profile per user (keyed by the user's ID).
+type WellnessRepo interface {
+	Create(*domain.WellnessProfile) error
+	Get(userID string) (*domain.WellnessProfile, error)
+	Update(*domain.WellnessProfile) error
+	List() ([]*domain.WellnessProfile, error)
 }

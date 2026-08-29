@@ -17,6 +17,7 @@ type Server struct {
 	verifications *service.VerificationService
 	wallet        *service.WalletService
 	bets          *service.BetService
+	wellness      *service.WellnessService
 }
 
 // NewServer builds the HTTP server adapter.
@@ -29,6 +30,7 @@ func NewServer(
 	verifications *service.VerificationService,
 	wallet *service.WalletService,
 	bets *service.BetService,
+	wellness *service.WellnessService,
 ) *Server {
 	return &Server{
 		cfg:           cfg,
@@ -39,6 +41,7 @@ func NewServer(
 		verifications: verifications,
 		wallet:        wallet,
 		bets:          bets,
+		wellness:      wellness,
 	}
 }
 
@@ -94,6 +97,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/lobbies/{id}/verifications", requireAuth(s.listVerifications))
 	mux.HandleFunc("POST /api/v1/lobbies/{id}/verifications", requireAuth(s.createVerification))
 	mux.HandleFunc("POST /api/v1/verifications/{id}/vote", requireAuth(s.voteVerification))
+
+	// Wellness — the Healf feedback loop. All private to the caller: a profile,
+	// its computed "is this working?" insight, intervention logging, and a
+	// one-tap synthetic demo so the loop shows instantly on any account.
+	mux.HandleFunc("GET /api/v1/wellness", requireAuth(s.getWellness))
+	mux.HandleFunc("GET /api/v1/wellness/insight", requireAuth(s.getWellnessInsight))
+	mux.HandleFunc("POST /api/v1/wellness/goal", requireAuth(s.setWellnessGoal))
+	mux.HandleFunc("POST /api/v1/wellness/interventions", requireAuth(s.addWellnessIntervention))
+	mux.HandleFunc("POST /api/v1/wellness/demo", requireAuth(s.generateWellnessDemo))
 
 	// Middleware chain: RequestID -> Logger -> CORS -> Recover -> Auth.
 	return chain(mux,
